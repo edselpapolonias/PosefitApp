@@ -232,17 +232,17 @@ function PlanPreview({ data, error }) {
     const buttonIcon = !isToday || completed ? 'fa-calendar-days' : inProgress ? 'fa-arrow-right' : 'fa-play';
     card = <section className="dashboard-panel dashboard-next">
       <header><h2>{isToday ? "Today's Workout" : 'Up Next'}</h2>{slideCount > 1 && <span className="dashboard-plan-count" aria-live="polite">{slide + 1} / {slideCount}</span>}</header>
-      <span className={`dashboard-preview-label dashboard-preview-label--${completed ? 'completed' : inProgress ? 'progress' : isToday ? 'today' : 'upcoming'}`}>{completed ? 'Completed' : inProgress ? 'In Progress' : isToday ? "Today's Workout" : 'Rest Day · Up Next'}</span>
+      {(!isToday || completed || inProgress) && <span className={`dashboard-preview-label dashboard-preview-label--${completed ? 'completed' : inProgress ? 'progress' : 'upcoming'}`}>{completed ? 'Completed' : inProgress ? 'In Progress' : 'Rest Day · Up Next'}</span>}
       <h3>{item.plan.name}</h3>
       <p className="dashboard-next__day">Week {item.workout.week} · {item.workout.day} · {dateLabel(item.workout.scheduledDate)}</p>
+      <div className="dashboard-next__estimate"><i className="fa-regular fa-clock" aria-hidden="true" /><span>Est. {item.workout.estimate}</span></div>
+      <Link className="dashboard-start" to={item.route}><i className={`fa-solid ${buttonIcon}`} aria-hidden="true" />{buttonLabel}</Link>
       <div className="dashboard-next__icons" aria-label={`Exercises: ${item.workout.exercises.map(({ name }) => name).join(', ')}`}>
         {item.workout.exercises.map((exercise) => <span key={exercise.exerciseId}><img decoding="async" src={exercise.icon} alt="" /></span>)}
       </div>
       <div className="dashboard-next__exercises">{item.workout.exercises.map((exercise) => <div key={exercise.exerciseId}>
         <div><strong>{exercise.name}</strong><p>{exercise.prescription}</p></div>
       </div>)}</div>
-      <div className="dashboard-next__estimate"><i className="fa-regular fa-clock" aria-hidden="true" /><div><span>Estimated Time</span><strong>{item.workout.estimate}</strong></div></div>
-      <Link className="dashboard-start" to={item.route}><i className={`fa-solid ${buttonIcon}`} aria-hidden="true" />{buttonLabel}</Link>
       {slideCount > 1 && <nav className="dashboard-plan-carousel" aria-label="Today's workout plans">
         <button type="button" aria-label="Previous workout plan" onClick={() => setSlide((slide - 1 + slideCount) % slideCount)}><i className="fa-solid fa-chevron-left" aria-hidden="true" /></button>
         <div aria-hidden="true">{selection.items.map(({ plan }, index) => <span className={index === slide ? 'is-active' : ''} key={plan.instanceId || plan.id} />)}</div>
@@ -251,10 +251,7 @@ function PlanPreview({ data, error }) {
     </section>;
   }
 
-  return <aside className="dashboard-sidebar" aria-label="Workout plan">
-    {card}
-    <section className="dashboard-help"><i className="fa-solid fa-shield-halved" aria-hidden="true" /><div><h2>Need Help?</h2><p>Learn how to get the most out of PoseFit.</p><Link to="/exercises">View Guide <i className="fa-solid fa-arrow-right" aria-hidden="true" /></Link></div></section>
-  </aside>;
+  return <aside className="dashboard-sidebar" aria-label="Workout plan">{card}</aside>;
 }
 
 export default function DashboardPage() {
@@ -292,6 +289,7 @@ export default function DashboardPage() {
         </div>
       </section>
       <div className="dashboard-layout">
+        <PlanPreview data={data} error={error} />
         <div className="dashboard-primary">
           {error && <div className="dashboard-error" role="alert">{error}<button onClick={() => setAttempt((value) => value + 1)}>Retry</button></div>}
           <div className="dashboard-stats" aria-busy={!data && !error}>
@@ -303,7 +301,7 @@ export default function DashboardPage() {
           <div className="dashboard-analytics"><WorkoutTime data={data} /><LoginStreak data={data} error={error} /></div>
           <RecentWorkouts sessions={data?.recentWorkouts} loading={!data && !error} error={error} />
         </div>
-        <PlanPreview data={data} error={error} />
+        <section className="dashboard-help"><i className="fa-solid fa-shield-halved" aria-hidden="true" /><div><h2>Need Help?</h2><p>Learn how to get the most out of PoseFit.</p><Link to="/exercises">View Guide <i className="fa-solid fa-arrow-right" aria-hidden="true" /></Link></div></section>
       </div>
     </main>
   </div>;

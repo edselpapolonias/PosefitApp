@@ -95,16 +95,6 @@ function StatCard({ icon, title, value, label }) {
         <strong>{value}</strong>
         <p>{label}</p>
       </div>
-      <svg className="history-stat-card__spark" viewBox="0 0 68 34" aria-hidden="true">
-        <defs>
-          <linearGradient id={`history-spark-${icon}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#ff5a0a" stopOpacity="0.22" />
-            <stop offset="100%" stopColor="#ff5a0a" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <path d="M1 31 C8 30 10 21 18 22 C26 23 27 13 36 14 C45 16 48 7 57 10 C62 11 65 6 67 4 L67 34 L1 34 Z" fill={`url(#history-spark-${icon})`} stroke="none" />
-        <path d="M1 31 C8 30 10 21 18 22 C26 23 27 13 36 14 C45 16 48 7 57 10 C62 11 65 6 67 4" />
-      </svg>
     </article>
   );
 }
@@ -113,17 +103,18 @@ function WorkoutRow({ session, historyState }) {
   const completedAt = formatCompletedAt(session.completedAt);
   const result = accuracyResult(session.accuracy);
   return (
-    <tr>
-      <td className="history-date-cell"><strong>{completedAt.date}</strong><span>{completedAt.time}</span></td>
-      <td>
+    <tr role="row">
+      <td role="cell" className="history-date-cell"><strong>{completedAt.date}</strong><span>{completedAt.time}</span></td>
+      <td role="cell" className="history-exercise-cell">
         <div className="history-workout-cell">
           <span className="history-exercise-icon"><img src={exerciseIcons[session.exercise]} alt="" /></span>
           <span><strong>{session.exerciseName}</strong><small>{formatConfiguration(session)}</small></span>
         </div>
       </td>
-      <td className="history-plan-cell">{session.planName || 'Standalone'}</td>
-      <td className="history-duration-cell"><i className="fa-regular fa-clock" aria-hidden="true" />{formatSessionDuration(session.duration)}</td>
-      <td>
+      <td role="cell" className="history-plan-cell"><span className="history-mobile-label" aria-hidden="true">Plan</span>{session.planName || 'Standalone'}</td>
+      <td role="cell" className="history-duration-cell"><span className="history-mobile-label" aria-hidden="true">Duration</span><i className="fa-regular fa-clock" aria-hidden="true" />{formatSessionDuration(session.duration)}</td>
+      <td role="cell" className="history-accuracy-cell">
+        <span className="history-mobile-label" aria-hidden="true">Form accuracy</span>
         {result ? (
           <div className={`history-accuracy history-accuracy--${result.tone}`}>
             <span style={{ '--history-accuracy': `${result.accuracy * 3.6}deg` }} aria-hidden="true" />
@@ -131,8 +122,8 @@ function WorkoutRow({ session, historyState }) {
           </div>
         ) : <span className="history-no-result">—<small>No accuracy data</small></span>}
       </td>
-      <td>{result ? <span className={`history-result-label history-result-label--${result.tone}`}>{result.label}</span> : <span className="history-result-label">Not scored</span>}</td>
-      <td>
+      <td role="cell" className="history-result-cell"><span className="history-mobile-label" aria-hidden="true">Result</span>{result ? <span className={`history-result-label history-result-label--${result.tone}`}>{result.label}</span> : <span className="history-result-label">Not scored</span>}</td>
+      <td role="cell" className="history-action-cell">
         <Link
           className="history-summary-button"
           to={`/history/session/${encodeURIComponent(session.id)}`}
@@ -181,7 +172,7 @@ function ActivityOverview({ days = [] }) {
   };
   return (
     <section className="history-side-card history-activity">
-      <header><h2>Activity Overview</h2><span>Last 8 Weeks <i className="fa-solid fa-chevron-down" aria-hidden="true" /></span></header>
+      <header><h2>Activity Overview</h2><span className="history-range-label">Last 8 Weeks</span></header>
       <div className="history-heatmap-wrap">
         <div className="history-heatmap-corner" aria-hidden="true" />
         <div className="history-heatmap-weeks" aria-hidden="true">{Array.from({ length: 8 }, (_, index) => <span key={index}>W{index + 1}</span>)}</div>
@@ -201,7 +192,7 @@ function TopExercises({ exercises = [] }) {
   const total = exercises.reduce((sum, exercise) => sum + exercise.sessions, 0);
   return (
     <section className="history-side-card history-top-exercises">
-      <header><h2>Top Exercises</h2><span>All Time <i className="fa-solid fa-chevron-down" aria-hidden="true" /></span></header>
+      <header><h2>Top Exercises</h2><span className="history-range-label">All Time</span></header>
       {exercises.length ? <ol>{exercises.map((exercise, index) => (
         <li key={exercise.exercise}>
           <span className="history-top-exercises__rank">{index + 1}</span>
@@ -316,13 +307,13 @@ function ExerciseSessionRow({ session, exercise, page }) {
   const completedAt = formatCompletedAt(session.completedAt);
   const result = accuracyResult(session.accuracy);
   return (
-    <tr>
-      <td className="history-date-cell"><strong>{completedAt.date}</strong><span>{completedAt.time}</span></td>
-      <td className="history-exercise-session-config">{formatConfiguration(session)}</td>
-      <td className="history-duration-cell">{formatSessionDuration(session.duration)}</td>
-      <td>{result ? <div className={`history-accuracy history-accuracy--${result.tone}`}><span style={{ '--history-accuracy': `${result.accuracy * 3.6}deg` }} aria-hidden="true" /><strong>{result.accuracy}%</strong></div> : <span className="history-no-result">—</span>}</td>
-      <td>{result ? <span className={`history-result-label history-result-label--${result.tone}`}>{result.label}</span> : <span className="history-result-label">Not scored</span>}</td>
-      <td><Link className="history-summary-button" to={`/history/session/${encodeURIComponent(session.id)}`} state={{ backTo: `/history/exercise/${exercise.exercise}`, backLabel: `Back to ${exercise.name} History`, history: { tab: 'exercise', exercisePage: page, selectedExercise: exercise.exercise } }}>View</Link></td>
+    <tr role="row">
+      <td role="cell" className="history-date-cell"><strong>{completedAt.date}</strong><span>{completedAt.time}</span></td>
+      <td role="cell" className="history-exercise-session-config"><span className="history-mobile-label" aria-hidden="true">Sets × target</span>{formatConfiguration(session)}</td>
+      <td role="cell" className="history-duration-cell"><span className="history-mobile-label" aria-hidden="true">Duration</span>{formatSessionDuration(session.duration)}</td>
+      <td role="cell" className="history-accuracy-cell"><span className="history-mobile-label" aria-hidden="true">Form accuracy</span>{result ? <div className={`history-accuracy history-accuracy--${result.tone}`}><span style={{ '--history-accuracy': `${result.accuracy * 3.6}deg` }} aria-hidden="true" /><strong>{result.accuracy}%</strong></div> : <span className="history-no-result">—</span>}</td>
+      <td role="cell" className="history-result-cell"><span className="history-mobile-label" aria-hidden="true">Result</span>{result ? <span className={`history-result-label history-result-label--${result.tone}`}>{result.label}</span> : <span className="history-result-label">Not scored</span>}</td>
+      <td role="cell" className="history-action-cell"><Link className="history-summary-button" to={`/history/session/${encodeURIComponent(session.id)}`} state={{ backTo: `/history/exercise/${exercise.exercise}`, backLabel: `Back to ${exercise.name} History`, history: { tab: 'exercise', exercisePage: page, selectedExercise: exercise.exercise } }}>View</Link></td>
     </tr>
   );
 }
@@ -342,7 +333,7 @@ function ExerciseAccuracyTrend({ points = [] }) {
   const areaPoints = plot.length ? `${plot[0].x},172 ${linePoints} ${plot[plot.length - 1].x},172` : '';
   return (
     <section className="history-exercise-panel history-exercise-trend">
-      <header><h2>Form Accuracy Trend</h2><span>Last 8 Sessions <i className="fa-solid fa-chevron-down" aria-hidden="true" /></span></header>
+      <header><h2>Form Accuracy Trend</h2><span className="history-range-label">Last 8 Sessions</span></header>
       {plot.length ? <svg viewBox="0 0 620 210" role="img" aria-label="Form accuracy trend">
         <defs><linearGradient id="history-accuracy-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#ff6a20" stopOpacity="0.22" /><stop offset="100%" stopColor="#ff6a20" stopOpacity="0" /></linearGradient></defs>
         {[100, 75, 50, 25, 0].map((value, index) => <g key={value}><line x1="48" x2="600" y1={20 + index * 38} y2={20 + index * 38} /><text x="8" y={24 + index * 38}>{value}%</text></g>)}
@@ -422,7 +413,15 @@ function ExerciseHistoryWorkspace({ exercises, data, selectedExercise, onSelect,
           <ExerciseFrequency rows={data.analytics?.workoutFrequency} />
           <section className="history-exercise-panel history-exercise-recent">
             <header><h2>Recent {data.name} Sessions</h2><span>{data.sessions.totalItems} total</span></header>
-            <div className="history-table-wrap"><table><thead><tr><th>Date &amp; Time</th><th>Sets × Target</th><th>Duration</th><th>Form Accuracy</th><th>Result</th><th>Action</th></tr></thead><tbody>{data.sessions.items.map((session) => <ExerciseSessionRow key={session.id} session={session} exercise={data} page={page} />)}</tbody></table>{!data.sessions.items.length && <div className="history-exercise-panel__empty"><i className="fa-solid fa-dumbbell" /><span>Complete a {data.name} workout and it will appear here.</span></div>}</div>
+            <div className="history-table-wrap">
+              <table role="table" aria-label={`Recent ${data.name} sessions`}>
+                {/* eslint-disable jsx-a11y/no-redundant-roles -- Keep table semantics when CSS changes the row group display on phones. */}
+                <thead role="rowgroup"><tr role="row">{['Date & Time', 'Sets × Target', 'Duration', 'Form Accuracy', 'Result', 'Action'].map((label) => <th key={label} scope="col" role="columnheader">{label}</th>)}</tr></thead>
+                <tbody role="rowgroup">{data.sessions.items.map((session) => <ExerciseSessionRow key={session.id} session={session} exercise={data} page={page} />)}</tbody>
+                {/* eslint-enable jsx-a11y/no-redundant-roles */}
+              </table>
+              {!data.sessions.items.length && <div className="history-exercise-panel__empty"><i className="fa-solid fa-dumbbell" /><span>Complete a {data.name} workout and it will appear here.</span></div>}
+            </div>
             <Pagination current={data.sessions.page} total={data.sessions.totalPages} onChange={onPageChange} />
           </section>
           <div className="history-exercise-insights">
@@ -541,10 +540,6 @@ export default function HistoryPage() {
           </div>
         </section>
 
-        <section className="history-stats" aria-label="All-time workout statistics" aria-busy={!data && loading}>
-          {statCards.map((card) => <StatCard key={card.title} {...card} />)}
-        </section>
-
         {error && <div className="history-error" role="alert"><span>{error}</span><button type="button" onClick={() => setAttempt((value) => value + 1)}>Retry</button></div>}
 
         <div className="history-toolbar">
@@ -555,11 +550,9 @@ export default function HistoryPage() {
           </div>
           {activeTab === 'all' && <div className="history-tools">
             <label><i className="fa-solid fa-magnifying-glass" aria-hidden="true" /><span className="sr-only">Search workouts</span><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search workouts or exercises..." /></label>
-            <button className="history-filter" type="button" disabled><i className="fa-solid fa-filter" aria-hidden="true" />Filter</button>
           </div>}
           {activeTab === 'exercise' && <div className="history-tools">
             <label><i className="fa-solid fa-magnifying-glass" aria-hidden="true" /><span className="sr-only">Search exercises</span><input value={exerciseSearch} onChange={(event) => setExerciseSearch(event.target.value)} placeholder="Search exercises..." /></label>
-            <button className="history-filter" type="button" disabled><i className="fa-solid fa-filter" aria-hidden="true" />Filter</button>
           </div>}
         </div>
 
@@ -568,20 +561,22 @@ export default function HistoryPage() {
         ) : <div className="history-content">
           <section className="history-table-card">
             <header>
-              <div><h1>All Workouts</h1><p>View your complete workout history.</p></div>
+              <div><h2>All Workouts</h2><p>View your complete workout history.</p></div>
               <div className="history-table-controls">
                 <span>{sessions ? `${sessions.totalItems} ${sessions.totalItems === 1 ? 'session' : 'sessions'}` : 'Sessions'}</span>
                 <label><i className="fa-solid fa-arrow-down-wide-short" aria-hidden="true" /><span className="sr-only">Sort workout history</span><select value={sort} onChange={(event) => { setSort(event.target.value); setPage(1); }}><option value="newest">Newest First</option><option value="oldest">Oldest First</option></select></label>
               </div>
             </header>
             <div className="history-table-wrap">
-              <table>
-                <thead><tr><th>Date &amp; Time</th><th>Exercise</th><th>Plan</th><th>Duration</th><th>Accuracy</th><th>Result</th><th>Action</th></tr></thead>
-                <tbody>
+              <table role="table" aria-label="All workouts">
+                {/* eslint-disable jsx-a11y/no-redundant-roles -- Keep table semantics when CSS changes the row group display on phones. */}
+                <thead role="rowgroup"><tr role="row">{['Date & Time', 'Exercise', 'Plan', 'Duration', 'Accuracy', 'Result', 'Action'].map((label) => <th key={label} scope="col" role="columnheader">{label}</th>)}</tr></thead>
+                <tbody role="rowgroup">
                   {sessions?.items.map((session) => (
                     <WorkoutRow key={session.id} session={session} historyState={{ page, search, sort, tab: 'all' }} />
                   ))}
                 </tbody>
+                {/* eslint-enable jsx-a11y/no-redundant-roles */}
               </table>
               {!loading && !error && sessions?.items.length === 0 && (
                 <div className="history-empty">
@@ -602,6 +597,9 @@ export default function HistoryPage() {
           </aside>
         </div>}
 
+        <section className="history-stats" aria-label="All-time workout statistics" aria-busy={!data && loading}>
+          {statCards.map((card) => <StatCard key={card.title} {...card} />)}
+        </section>
       </main>
     </div>
   );

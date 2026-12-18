@@ -26,6 +26,7 @@ import { resolveWorkoutContext } from '../../../services/workoutDaySessionServic
 import CameraInactivityOverlay from '../../../components/CameraInactivityOverlay';
 import useCameraInactivity from '../../../hooks/useCameraInactivity';
 import ExerciseReadinessButton, { describeExerciseStartError } from '../../../components/ExerciseReadinessCheck';
+import WorkoutExitGuard from '../../../components/WorkoutExitGuard';
 import { sendPoseFrameSafely } from '../../../utils/poseFrame';
 
 function readStoredWorkoutConfig() {
@@ -692,6 +693,9 @@ export default function SquatCameraPage() {
     }, [finishSession]);
 
     useLayoutEffect(() => () => stopResources(), [stopResources]);
+    const hasProgress = useCallback(() => (
+        repCountRef.current > 0 || badRepsRef.current.length > 0 || additionalIssuesRef.current.length > 0 || hadAttemptRef.current
+    ), []);
     const workoutLayoutStyle = styles.cameraWrapper;
     const leftPanelStyle = styles.leftPanel;
     const rightPanelStyle = styles.rightPanel;
@@ -746,18 +750,14 @@ export default function SquatCameraPage() {
     const displayedSet = workoutContext?.currentSet || currentSet;
     const displayedTotalSets = workoutContext?.totalSets || totalSets;
     const backPath = workoutContext?.detailsRoute || '/exercises/squat';
-    const handleBack = () => {
-        stopResources();
-        navigate(backPath);
-    };
-
     return (
         <div className="camera-session">
+            {isStarted && <WorkoutExitGuard hasProgress={hasProgress} onSave={workoutComplete ? () => finishSession('completed') : stopSession} />}
             <header className="camera-session__header">
                 <button
                     className="camera-session__back"
                     type="button"
-                    onClick={handleBack}
+                    onClick={() => navigate(backPath)}
                 >
                     <i className="fa-solid fa-arrow-left" aria-hidden="true" />
                     Back

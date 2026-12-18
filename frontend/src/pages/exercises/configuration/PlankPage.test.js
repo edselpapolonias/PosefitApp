@@ -6,6 +6,7 @@ import PlankPage from './PlankPage';
 const mockNavigate = jest.fn();
 
 jest.mock('react-router-dom', () => ({
+  useLocation: () => ({ search: '' }),
   useNavigate: () => mockNavigate,
 }), { virtual: true });
 

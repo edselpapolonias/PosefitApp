@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { getFitnessProfile, saveFitnessProfile, fitnessProfileError } from '../../services/fitnessProfileService';
 import { AffectedAreaPicker, ChoiceCards } from './FitnessProfileControls';
@@ -23,6 +23,8 @@ function updateStoredUserAge(age) {
 }
 
 function FitnessProfileOnboarding({ initialData, onComplete }) {
+  const dialogRef = useRef(null);
+  const headingRef = useRef(null);
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState({
     age: initialData.user?.age ?? '',
@@ -36,13 +38,19 @@ function FitnessProfileOnboarding({ initialData, onComplete }) {
   const [error, setError] = useState('');
   const totalSteps = answers.physicalLimitations === 'yes' ? 6 : 5;
 
-  useEffect(() => {
-    const stopEscape = (event) => {
-      if (event.key === 'Escape') event.preventDefault();
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    const previousFocus = document.activeElement;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      if (previousFocus?.isConnected) previousFocus.focus();
     };
-    document.addEventListener('keydown', stopEscape);
-    return () => document.removeEventListener('keydown', stopEscape);
   }, []);
+
+  useLayoutEffect(() => {
+    headingRef.current.focus();
+  }, [step]);
 
   const canContinue = useMemo(() => {
     if (step === 0) return Number.isInteger(Number(answers.age)) && Number(answers.age) >= 1 && Number(answers.age) <= 120;
@@ -168,56 +176,54 @@ function FitnessProfileOnboarding({ initialData, onComplete }) {
   const currentStep = steps[step];
 
   return (
-    <div className="fitness-onboarding" role="presentation">
-      <section
-        className="fitness-onboarding__modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="fitness-onboarding-title"
-        aria-describedby="fitness-onboarding-description"
-      >
-        <header className="fitness-onboarding__header">
-          <div>
-            <span>Fitness Profile Setup</span>
-            <strong>Step {step + 1} of {totalSteps}</strong>
-          </div>
-          <div className="fitness-onboarding__progress" aria-hidden="true">
-            <span style={{ width: `${((step + 1) / totalSteps) * 100}%` }} />
-          </div>
-        </header>
-
-        <div className="fitness-onboarding__body">
-          <div className="fitness-onboarding__heading">
-            <span aria-hidden="true"><i className="fa-solid fa-user-check" /></span>
-            <div>
-              <h1 id="fitness-onboarding-title">{currentStep.title}</h1>
-              <p id="fitness-onboarding-description">{currentStep.description}</p>
-            </div>
-          </div>
-          {currentStep.content}
-          {error && <p className="fitness-onboarding__error" role="alert">{error}</p>}
+    <dialog
+      ref={dialogRef}
+      className="fitness-onboarding__modal"
+      aria-labelledby="fitness-onboarding-title"
+      aria-describedby="fitness-onboarding-description"
+      onCancel={(event) => event.preventDefault()}
+    >
+      <header className="fitness-onboarding__header">
+        <div>
+          <span>Fitness Profile Setup</span>
+          <strong>Step {step + 1} of {totalSteps}</strong>
         </div>
+        <div className="fitness-onboarding__progress" aria-hidden="true">
+          <span style={{ width: `${((step + 1) / totalSteps) * 100}%` }} />
+        </div>
+      </header>
 
-        <footer className="fitness-onboarding__actions">
-          {step > 0 ? <button type="button" className="is-secondary" onClick={back} disabled={saving}>Back</button> : <span />}
+      <div className="fitness-onboarding__body">
+        <div className="fitness-onboarding__heading">
+          <span aria-hidden="true"><i className="fa-solid fa-user-check" /></span>
           <div>
-            {step === 5 && (
-              <button type="button" className="is-skip" onClick={() => completeSetup([])} disabled={saving}>
-                Skip this question
-              </button>
-            )}
-            <button
-              type="button"
-              className="is-primary"
-              onClick={step === 5 ? () => completeSetup() : next}
-              disabled={!canContinue || saving}
-            >
-              {saving ? 'Saving...' : step === 5 ? 'Complete Setup' : 'Next'}
-            </button>
+            <h1 id="fitness-onboarding-title" ref={headingRef} tabIndex={-1}>{currentStep.title}</h1>
+            <p id="fitness-onboarding-description">{currentStep.description}</p>
           </div>
-        </footer>
-      </section>
-    </div>
+        </div>
+        {currentStep.content}
+        {error && <p className="fitness-onboarding__error" role="alert">{error}</p>}
+      </div>
+
+      <footer className="fitness-onboarding__actions">
+        {step > 0 ? <button type="button" className="is-secondary" onClick={back} disabled={saving}>Back</button> : <span />}
+        <div>
+          {step === 5 && (
+            <button type="button" className="is-skip" onClick={() => completeSetup([])} disabled={saving}>
+              Skip this question
+            </button>
+          )}
+          <button
+            type="button"
+            className="is-primary"
+            onClick={step === 5 ? () => completeSetup() : next}
+            disabled={!canContinue || saving}
+          >
+            {saving ? 'Saving...' : step === 5 ? 'Complete Setup' : 'Next'}
+          </button>
+        </div>
+      </footer>
+    </dialog>
   );
 }
 

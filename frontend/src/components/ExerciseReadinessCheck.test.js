@@ -42,6 +42,11 @@ function renderReadiness(onReady = jest.fn()) {
   return { onReady, videoRef };
 }
 
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
+});
+
 beforeEach(() => {
   setOnline(true);
   mockPoseFactory.mockReset();
@@ -91,16 +96,26 @@ test('stops before camera access and gives instructions while offline', async ()
   expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
 });
 
-test('explains how to recover when camera permission is denied', async () => {
+test('shows camera permission recovery outside the preview and supports retry and cancel', async () => {
   const denied = new Error('denied');
   denied.name = 'NotAllowedError';
   navigator.mediaDevices.getUserMedia.mockRejectedValue(denied);
   renderReadiness();
 
-  fireEvent.click(screen.getByRole('button', { name: 'Start Session' }));
+  const startButton = screen.getByRole('button', { name: 'Start Session' });
+  fireEvent.click(startButton);
 
   expect(await screen.findByText('Camera unavailable')).toBeInTheDocument();
+  const recoveryDialog = screen.getByRole('dialog', { name: 'Exercise readiness check' });
+  expect(recoveryDialog.parentElement).toBe(document.body);
   expect(screen.getByRole('alert')).toHaveTextContent('Allow camera permission');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await waitFor(() => expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(2));
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  await waitFor(() => expect(startButton).toHaveFocus());
 });
 
 test('starts the existing session only after model loading and stable full-body visibility', async () => {

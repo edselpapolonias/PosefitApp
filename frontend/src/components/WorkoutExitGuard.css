@@ -1,0 +1,69 @@
+.workout-exit-dialog {
+  box-sizing: border-box;
+  width: min(440px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  margin: auto;
+  padding: 20px;
+  color: #172033;
+  font-family: 'Poppins', sans-serif;
+  background: #fff;
+  border: 1px solid #e0e5eb;
+  border-radius: 14px;
+}
+
+.workout-exit-dialog::backdrop {
+  background: rgba(9, 16, 28, .72);
+}
+
+.workout-exit-dialog h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+}
+
+.workout-exit-dialog p {
+  margin: 8px 0 16px;
+  color: #46536a;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.workout-exit-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.workout-exit-dialog__actions button {
+  min-height: 44px;
+  flex: 1 1 132px;
+  padding: 8px 12px;
+  color: #28344a;
+  font: 600 13px/1.3 'Poppins', sans-serif;
+  background: #fff;
+  border: 1px solid #d7dde5;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.workout-exit-dialog__actions .workout-exit-dialog__save {
+  color: #fff;
+  background: #ad390d;
+  border-color: #ad390d;
+}
+
+.workout-exit-dialog__actions .workout-exit-dialog__discard {
+  flex-basis: 100%;
+  color: #923530;
+  border-color: transparent;
+}
+
+.workout-exit-dialog__actions button:hover {
+  filter: brightness(.94);
+}
+
+.workout-exit-dialog__actions button:focus-visible {
+  outline: 2px solid #ad390d;
+  outline-offset: 2px;
+}

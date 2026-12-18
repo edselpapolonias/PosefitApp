@@ -2,17 +2,15 @@ import React from 'react';
 import { render } from '@testing-library/react';
 import App from './App';
 
-const mockRoutePaths = [];
-
 jest.mock('react-router-dom', () => {
   const ReactModule = require('react');
   return {
-    BrowserRouter: ({ children }) => ReactModule.createElement(ReactModule.Fragment, null, children),
-    Routes: ({ children }) => ReactModule.createElement(ReactModule.Fragment, null, children),
-    Route: ({ path }) => {
-      mockRoutePaths.push(path);
-      return null;
-    },
+    createBrowserRouter: (routes) => routes,
+    createRoutesFromElements: (routes) => routes,
+    RouterProvider: ({ router }) => router,
+    Route: ({ path, children }) => path
+      ? ReactModule.createElement('div', { 'data-testid': 'app-route' }, path)
+      : children,
     Navigate: () => null,
   };
 }, { virtual: true });
@@ -43,10 +41,9 @@ jest.mock('./pages/user/UserProfilePage', () => () => null);
 jest.mock('./features/fitnessProfile/FitnessProfileOnboarding', () => () => null);
 
 test('keeps every PoseFit route registered after reorganizing pages', () => {
-  mockRoutePaths.length = 0;
-  render(<App />);
+  const { getAllByTestId } = render(<App />);
 
-  expect(mockRoutePaths).toEqual([
+  expect(getAllByTestId('app-route').map((route) => route.textContent)).toEqual([
     '/',
     '/login',
     '/register',
@@ -73,5 +70,6 @@ test('keeps every PoseFit route registered after reorganizing pages', () => {
     '/history/session/:sessionId',
     '/progress',
     '/user',
+    '*',
   ]);
 });

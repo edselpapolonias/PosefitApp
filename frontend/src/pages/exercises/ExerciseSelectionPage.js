@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import Navbar from '../../components/Navbar';
 import squatPhoto from '../../images/exercise-card-squat.png';
 import pushUpPhoto from '../../images/exercise-card-push-up.png';
@@ -41,7 +41,12 @@ const exercises = [
   },
 ];
 
-const filters = ['All Exercises (5)', 'Lower Body', 'Upper Body', 'Core'];
+const filters = [
+  { key: '', label: `All Exercises (${exercises.length})` },
+  { key: 'lower-body', label: 'Lower Body' },
+  { key: 'upper-body', label: 'Upper Body' },
+  { key: 'core', label: 'Core' },
+];
 
 const steps = [
   { icon: 'fa-bullseye', title: '1. Choose Exercise', text: 'Select an exercise from the list above.' },
@@ -51,17 +56,20 @@ const steps = [
 ];
 
 export default function ExerciseSelectionPage() {
-  const navigate = useNavigate();
-  const [activeFilter, setActiveFilter] = useState(filters[0]);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeFilter = filters.find((filter) => filter.key === searchParams.get('category')) || filters[0];
+  const searchTerm = searchParams.get('q') || '';
+  const normalizedSearch = searchTerm.trim().toLowerCase();
+  const visibleExercises = exercises.filter((exercise) => (
+    (!activeFilter.key || exercise.category === activeFilter.label) && exercise.name.toLowerCase().includes(normalizedSearch)
+  ));
 
-  const visibleExercises = useMemo(() => {
-    const category = activeFilter.replace(' (5)', '');
-    const normalizedSearch = searchTerm.trim().toLowerCase();
-    return exercises
-      .filter((exercise) => category === 'All Exercises' || exercise.category === category)
-      .filter((exercise) => !normalizedSearch || exercise.name.toLowerCase().includes(normalizedSearch));
-  }, [activeFilter, searchTerm]);
+  const updateFilter = (key, value) => {
+    const params = new URLSearchParams(searchParams);
+    if (value) params.set(key, value);
+    else params.delete(key);
+    setSearchParams(params, { replace: true, preventScrollReset: true });
+  };
 
   return (
     <div className="exercise-page">
@@ -80,19 +88,20 @@ export default function ExerciseSelectionPage() {
           <div className="exercise-toolbar__filters">
             {filters.map((filter) => (
               <button
-                key={filter}
+                key={filter.key}
                 type="button"
                 className={`exercise-filter${activeFilter === filter ? ' exercise-filter--active' : ''}`}
-                onClick={() => setActiveFilter(filter)}
+                aria-pressed={activeFilter === filter}
+                onClick={() => updateFilter('category', filter.key)}
               >
-                {filter}
+                {filter.label}
               </button>
             ))}
           </div>
           <label className="exercise-search">
             <i className="fa-solid fa-magnifying-glass" aria-hidden="true" />
             <span className="sr-only">Search exercises</span>
-            <input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Search exercises..." />
+            <input type="search" value={searchTerm} onChange={(event) => updateFilter('q', event.target.value)} placeholder="Search exercises..." />
           </label>
         </section>
 
@@ -114,10 +123,10 @@ export default function ExerciseSelectionPage() {
                     {exercise.muscles.map((muscle) => <span key={muscle}>{muscle}</span>)}
                   </div>
                 </div>
-                <button className="exercise-card__start" type="button" onClick={() => navigate(exercise.route)}>
+                <Link className="exercise-card__start" to={{ pathname: exercise.route, search: searchParams.toString() }} aria-label={`Start Exercise: ${exercise.name}`}>
                   <i className="fa-solid fa-play" aria-hidden="true" />
                   Start Exercise
-                </button>
+                </Link>
               </div>
             </article>
           ))}

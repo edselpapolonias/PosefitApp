@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider } from 'react-router-dom';
 import AuthPage from './pages/auth/AuthPage';
 import DashboardPage from './pages/dashboard/DashboardPage';
 import ExerciseSelectionPage from './pages/exercises/ExerciseSelectionPage';
@@ -31,41 +31,50 @@ function PrivateRoute({ children }) {
   return user ? children : <Navigate to="/login" />;
 }
 
-function App() {
+function AppLayout() {
   return (
-    <BrowserRouter>
+    <>
       <ExerciseConnectionNotice />
       <FitnessProfileOnboardingGate />
-      <Routes>
-        <Route path="/" element={<Navigate to="/login" />} />
-        <Route path="/login" element={<AuthPage />} />
-        <Route path="/register" element={<AuthPage />} />
-        <Route path="/dashboard" element={<PrivateRoute><DashboardPage /></PrivateRoute>} />
-        <Route path="/exercises" element={<PrivateRoute><ExerciseSelectionPage /></PrivateRoute>} />
-        <Route path="/exercises/squat" element={<PrivateRoute><SquatPage /></PrivateRoute>} />
-        <Route path="/exercises/squat/start" element={<PrivateRoute><SquatCameraPage /></PrivateRoute>} />
-        <Route path="/exercises/plank" element={<PrivateRoute><PlankPage /></PrivateRoute>} />
-        <Route path="/exercises/plank/start" element={<PrivateRoute><PlankCameraPage /></PrivateRoute>} />
-        <Route path="/exercises/push-up" element={<PrivateRoute><PushUpPage /></PrivateRoute>} />
-        <Route path="/exercises/push-up/start" element={<PrivateRoute><PushUpCameraPage /></PrivateRoute>} />
-        <Route path="/exercises/lunge" element={<PrivateRoute><LungePage /></PrivateRoute>} />
-        <Route path="/exercises/lunge/start" element={<PrivateRoute><LungeCameraPage /></PrivateRoute>} />
-        <Route path="/exercises/leg-raise" element={<PrivateRoute><LegRaisePage /></PrivateRoute>} />
-        <Route path="/exercises/leg-raise/start" element={<PrivateRoute><LegRaiseCameraPage /></PrivateRoute>} />
-        <Route path="/session-summary" element={<PrivateRoute><SessionSummaryPage /></PrivateRoute>} />
-        <Route path="/workout-plans" element={<PrivateRoute><WorkoutPlansPage /></PrivateRoute>} />
-        <Route path="/workout-plans/beginner-full-body" element={<PrivateRoute><BeginnerFullBodyDetails /></PrivateRoute>} />
-        <Route path="/workout-plans/lower-body-focus" element={<PrivateRoute><LowerBodyFocusDetails /></PrivateRoute>} />
-        <Route path="/workout-plans/core-upper-body" element={<PrivateRoute><CoreUpperBodyDetails /></PrivateRoute>} />
-        <Route path="/history" element={<PrivateRoute><HistoryPage /></PrivateRoute>} />
-        <Route path="/history/exercise/:exerciseId" element={<PrivateRoute><HistoryPage /></PrivateRoute>} />
-        <Route path="/history/plan/:planInstanceId" element={<PrivateRoute><PlanHistoryPage /></PrivateRoute>} />
-        <Route path="/history/session/:sessionId" element={<PrivateRoute><HistorySessionSummaryPage /></PrivateRoute>} />
-        <Route path="/progress" element={<PrivateRoute><ProgressPage /></PrivateRoute>} />
-        <Route path="/user" element={<PrivateRoute><UserProfilePage /></PrivateRoute>} />
-      </Routes>
-    </BrowserRouter>
+      <Outlet />
+    </>
   );
+}
+
+const router = createBrowserRouter(createRoutesFromElements(
+  <Route element={<AppLayout />}>
+    <Route path="/" element={<Navigate to="/login" />} />
+    <Route path="/login" element={<AuthPage />} />
+    <Route path="/register" element={<AuthPage />} />
+    <Route path="/dashboard" element={<PrivateRoute><DashboardPage /></PrivateRoute>} />
+    <Route path="/exercises" element={<PrivateRoute><ExerciseSelectionPage /></PrivateRoute>} />
+    <Route path="/exercises/squat" element={<PrivateRoute><SquatPage /></PrivateRoute>} />
+    <Route path="/exercises/squat/start" element={<PrivateRoute><SquatCameraPage /></PrivateRoute>} />
+    <Route path="/exercises/plank" element={<PrivateRoute><PlankPage /></PrivateRoute>} />
+    <Route path="/exercises/plank/start" element={<PrivateRoute><PlankCameraPage /></PrivateRoute>} />
+    <Route path="/exercises/push-up" element={<PrivateRoute><PushUpPage /></PrivateRoute>} />
+    <Route path="/exercises/push-up/start" element={<PrivateRoute><PushUpCameraPage /></PrivateRoute>} />
+    <Route path="/exercises/lunge" element={<PrivateRoute><LungePage /></PrivateRoute>} />
+    <Route path="/exercises/lunge/start" element={<PrivateRoute><LungeCameraPage /></PrivateRoute>} />
+    <Route path="/exercises/leg-raise" element={<PrivateRoute><LegRaisePage /></PrivateRoute>} />
+    <Route path="/exercises/leg-raise/start" element={<PrivateRoute><LegRaiseCameraPage /></PrivateRoute>} />
+    <Route path="/session-summary" element={<PrivateRoute><SessionSummaryPage /></PrivateRoute>} />
+    <Route path="/workout-plans" element={<PrivateRoute><WorkoutPlansPage /></PrivateRoute>} />
+    <Route path="/workout-plans/beginner-full-body" element={<PrivateRoute><BeginnerFullBodyDetails /></PrivateRoute>} />
+    <Route path="/workout-plans/lower-body-focus" element={<PrivateRoute><LowerBodyFocusDetails /></PrivateRoute>} />
+    <Route path="/workout-plans/core-upper-body" element={<PrivateRoute><CoreUpperBodyDetails /></PrivateRoute>} />
+    <Route path="/history" element={<PrivateRoute><HistoryPage /></PrivateRoute>} />
+    <Route path="/history/exercise/:exerciseId" element={<PrivateRoute><HistoryPage /></PrivateRoute>} />
+    <Route path="/history/plan/:planInstanceId" element={<PrivateRoute><PlanHistoryPage /></PrivateRoute>} />
+    <Route path="/history/session/:sessionId" element={<PrivateRoute><HistorySessionSummaryPage /></PrivateRoute>} />
+    <Route path="/progress" element={<PrivateRoute><ProgressPage /></PrivateRoute>} />
+    <Route path="/user" element={<PrivateRoute><UserProfilePage /></PrivateRoute>} />
+    <Route path="*" element={null} />
+  </Route>,
+));
+
+function App() {
+  return <RouterProvider router={router} />;
 }
 
 export default App;

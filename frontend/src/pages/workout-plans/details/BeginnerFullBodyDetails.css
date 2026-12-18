@@ -496,11 +496,11 @@
 }
 
 .beginner-start-button {
-  margin-top: 24px;
+  width: auto;
+  padding: 0 18px;
   color: #fff;
-  background: linear-gradient(90deg, #ff5a0a, #ff6814);
-  border: 1px solid #ff5a0a;
-  box-shadow: 0 4px 11px rgba(255, 90, 10, 0.18);
+  background: var(--posefit-action);
+  border: 1px solid var(--posefit-action);
 }
 
 .beginner-save-button {
@@ -512,8 +512,12 @@
 
 .beginner-start-button:hover,
 .beginner-start-button:focus-visible {
-  background: #e94e03;
-  outline: none;
+  background: var(--posefit-action-hover);
+}
+
+.beginner-start-button:focus-visible {
+  outline: 2px solid var(--posefit-action);
+  outline-offset: 2px;
 }
 
 .beginner-save-button:hover,
@@ -656,12 +660,10 @@
 
   .beginner-plan-overview__image {
     height: 310px;
-    grid-row: 1;
   }
 
   .beginner-plan-overview__content {
     min-height: 285px;
-    grid-row: 2;
   }
 
   .beginner-schedule__grid {
@@ -805,7 +807,8 @@
   padding: 0 14px;
   font-size: 11px;
   letter-spacing: 0.2px;
-  background: linear-gradient(100deg, #ff4f00, #ff6814);
+  color: var(--posefit-action);
+  background: #ffebdf;
 }
 
 .beginner-full-body-detail-page .beginner-plan-overview h1 {
@@ -880,6 +883,10 @@
   border-radius: 8px;
 }
 
+.beginner-start-button + .beginner-plan-overview__quote {
+  margin-top: 16px;
+}
+
 .beginner-plan-overview__quote > i {
   color: #ff5708;
   font-size: 22px;
@@ -887,7 +894,7 @@
 
 .beginner-plan-overview__quote strong {
   margin-left: auto;
-  color: #ff5708;
+  color: var(--posefit-action);
   font-size: 13px;
   font-weight: 500;
 }
@@ -1157,7 +1164,7 @@
 .beginner-full-body-detail-page .beginner-start-button,
 .beginner-full-body-detail-page .beginner-save-button {
   height: 50px;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -1379,6 +1386,10 @@
 @media (max-width: 620px) {
   .beginner-full-body-detail-page .beginner-detail-page__main {
     padding: 17px 14px 30px;
+  }
+
+  .beginner-plan-overview__content .beginner-start-button {
+    width: 100%;
   }
 
   .beginner-full-body-detail-page .beginner-plan-overview__content {

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import Navbar from './Navbar';
 import WorkoutConfigRow from './WorkoutConfigRow';
 import ExerciseDemoModal from './ExerciseDemoModal';
@@ -159,6 +159,7 @@ function MusclesTab({ exercise }) {
 
 export default function ExerciseConfigurationPage({ exercise }) {
   const navigate = useNavigate();
+  const { search: librarySearch } = useLocation();
   const metric = exercise.metric || {
     key: 'reps',
     queryKey: 'reps',
@@ -212,7 +213,7 @@ export default function ExerciseConfigurationPage({ exercise }) {
       <Navbar activeItem="Exercises" />
 
       <main className="squat-page__main">
-        <button className="squat-redesign__back" type="button" onClick={() => navigate('/exercises')}>
+        <button className="squat-redesign__back" type="button" onClick={() => navigate(`/exercises${librarySearch}`)}>
           <i className="fa-solid fa-arrow-left" aria-hidden="true" />
           Back to Exercises
         </button>
@@ -225,9 +226,6 @@ export default function ExerciseConfigurationPage({ exercise }) {
                 <span>{exercise.category}</span>
               </div>
               <p>{exercise.description}</p>
-              <div className="squat-redesign__facts">
-                {exercise.facts.map((fact) => <ExerciseFact key={fact.title} icon={fact.icon} title={fact.title}>{fact.text}</ExerciseFact>)}
-              </div>
             </section>
 
             <section className="squat-redesign__workout" aria-labelledby={`${exercise.id}-set-workout-title`}>
@@ -237,19 +235,34 @@ export default function ExerciseConfigurationPage({ exercise }) {
                   <PresetCard key={preset.id} preset={preset} selected={selectedPreset === preset.id} onSelect={selectPreset} metric={metric} />
                 ))}
               </div>
+              <label className="squat-preset-picker">
+                Workout preset
+                <select value={selectedPreset} onChange={(event) => selectPreset(exercise.presets.find((preset) => preset.id === event.target.value))}>
+                  {exercise.presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.id === 'custom' ? 'Custom' : preset.name}</option>)}
+                </select>
+              </label>
 
               <div className={`squat-config squat-redesign__config${controlsLocked ? ' squat-redesign__config--locked' : ''}`}>
                 <WorkoutConfigRow icon="fa-layer-group" label="Sets" description="Number of sets you want to perform." value={config.sets} min={1} max={10} step={1} onChange={updateConfig('sets')} disabled={controlsLocked} />
                 <WorkoutConfigRow icon={metric.icon || 'fa-rotate'} label={metric.label} description={metric.description} value={config[metric.key]} suffix={metric.suffix || ''} min={metric.min} max={metric.max} step={metric.step} onChange={updateConfig(metric.key)} disabled={controlsLocked} />
                 <WorkoutConfigRow icon="fa-clock" label="Rest Time" description="Rest time after each set." value={config.rest} suffix=" sec" min={15} max={180} step={15} onChange={updateConfig('rest')} disabled={controlsLocked} />
               </div>
+
+              <ExerciseConsideration exerciseId={exercise.id} />
+              <button className="squat-start squat-redesign__start" id={`${exercise.id}-start-workout`} type="button" onClick={startWorkout}>
+                <i className="fa-solid fa-play" aria-hidden="true" />
+                <span>Start Workout</span>
+                <i className="fa-solid fa-arrow-right" aria-hidden="true" />
+              </button>
             </section>
 
+            <div className="squat-redesign__facts">
+              {exercise.facts.map((fact) => <ExerciseFact key={fact.title} icon={fact.icon} title={fact.title}>{fact.text}</ExerciseFact>)}
+            </div>
             <aside className="squat-tip squat-redesign__tip">
               <span className="squat-redesign__tip-icon" aria-hidden="true"><i className="fa-regular fa-lightbulb" /></span>
               <span><strong>Tip</strong><small>{exercise.tip}</small></span>
             </aside>
-            <ExerciseConsideration exerciseId={exercise.id} />
           </div>
 
           <aside className="squat-redesign__right">
@@ -274,11 +287,6 @@ export default function ExerciseConfigurationPage({ exercise }) {
               {activeTab === 'overview' ? <OverviewTab exercise={exercise} onWatchDemo={() => setShowDemo(true)} /> : <MusclesTab exercise={exercise} />}
             </section>
 
-            <button className="squat-start squat-redesign__start" id={`${exercise.id}-start-workout`} type="button" onClick={startWorkout}>
-              <i className="fa-solid fa-play" aria-hidden="true" />
-              <span>Start Workout</span>
-              <i className="fa-solid fa-arrow-right" aria-hidden="true" />
-            </button>
           </aside>
         </div>
       </main>

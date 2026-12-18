@@ -6,6 +6,7 @@ import SquatPage from './SquatPage';
 const mockNavigate = jest.fn();
 
 jest.mock('react-router-dom', () => ({
+  useLocation: () => ({ search: '' }),
   useNavigate: () => mockNavigate,
 }), { virtual: true });
 
@@ -81,5 +82,20 @@ describe('Squat workout presets', () => {
     expect(screen.getByLabelText('Reps per Set: 15, locked')).toBeInTheDocument();
     expect(screen.getByLabelText('Rest Time: 45 sec, locked')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Increase Reps per Set' })).toBeDisabled();
+  });
+
+  test('the compact preset picker updates the same settings used to start the workout', () => {
+    render(<SquatPage />);
+
+    const workout = screen.getByRole('region', { name: 'Set Your Workout' });
+    const startButton = screen.getByRole('button', { name: 'Start Workout' });
+    expect(workout).toContainElement(startButton);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Workout preset' }), { target: { value: 'strength' } });
+    expect(screen.getByLabelText('Reps per Set: 8, locked')).toBeInTheDocument();
+
+    fireEvent.click(startButton);
+    expect(mockNavigate).toHaveBeenCalledWith('/exercises/squat/start?sets=4&reps=8&rest=90', {
+      state: { workoutConfig: { sets: 4, reps: 8, rest: 90, preset: 'strength' } },
+    });
   });
 });

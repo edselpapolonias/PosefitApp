@@ -279,20 +279,20 @@
   min-height: 48px;
   margin-top: 7px;
   padding: 12px 20px;
-  border: 1px solid var(--auth-orange);
+  border: 1px solid var(--posefit-action);
   border-radius: 8px;
-  background: var(--auth-orange);
+  background: var(--posefit-action);
   color: #ffffff;
   font: inherit;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   cursor: pointer;
   transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
 }
 
 .auth-submit:hover:not(:disabled) {
-  border-color: var(--auth-orange-dark);
-  background: var(--auth-orange-dark);
+  border-color: var(--posefit-action-hover);
+  background: var(--posefit-action-hover);
 }
 
 .auth-submit:active:not(:disabled) {

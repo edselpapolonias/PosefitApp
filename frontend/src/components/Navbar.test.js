@@ -19,7 +19,7 @@ test('repeated current-page clicks do not navigate and close the account menu', 
   fireEvent.click(screen.getByRole('button', { name: /Account menu/ }));
   for (let i = 0; i < 10; i += 1) fireEvent.click(screen.getByRole('link', { name: 'Dashboard' }));
   expect(mockNavigation).not.toHaveBeenCalled();
-  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Account menu/ })).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(screen.getByRole('link', { name: 'Exercises' }));
   expect(mockNavigation).toHaveBeenCalledWith('/exercises');
 });
@@ -48,10 +48,30 @@ test('opens the User profile from the existing account dropdown', () => {
   render(<Navbar activeItem="Dashboard" />);
 
   fireEvent.click(screen.getByRole('button', { name: /Account menu/ }));
-  fireEvent.click(screen.getByRole('menuitem', { name: 'User' }));
+  fireEvent.click(screen.getByRole('link', { name: 'User' }));
 
   expect(mockNavigation).toHaveBeenCalledWith('/user');
-  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'User' })).not.toBeInTheDocument();
+});
+
+test('Escape closes a disclosure and returns focus to its button', () => {
+  render(<Navbar activeItem="Dashboard" />);
+
+  const account = screen.getByRole('button', { name: /Account menu/ });
+  fireEvent.click(account);
+  const userLink = screen.getByRole('link', { name: 'User' });
+  userLink.focus();
+  fireEvent.keyDown(userLink, { key: 'Escape' });
+  expect(account).toHaveFocus();
+  expect(account).toHaveAttribute('aria-expanded', 'false');
+
+  const menu = screen.getByRole('button', { name: 'Menu' });
+  fireEvent.click(menu);
+  const progress = screen.getByRole('link', { name: 'Progress' });
+  progress.focus();
+  fireEvent.keyDown(progress, { key: 'Escape' });
+  expect(menu).toHaveFocus();
+  expect(menu).toHaveAttribute('aria-expanded', 'false');
 });
 
 test('parent navigation and modified clicks still work', () => {

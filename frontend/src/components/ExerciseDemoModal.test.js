@@ -8,7 +8,10 @@ import LungePage from '../pages/exercises/configuration/LungePage';
 import LegRaisePage from '../pages/exercises/configuration/LegRaisePage';
 
 const mockNavigate = jest.fn();
-jest.mock('react-router-dom', () => ({ useNavigate: () => mockNavigate }), { virtual: true });
+jest.mock('react-router-dom', () => ({
+  useLocation: () => ({ search: '' }),
+  useNavigate: () => mockNavigate,
+}), { virtual: true });
 jest.mock('./Navbar', () => () => <nav>Exercises</nav>);
 
 beforeAll(() => {

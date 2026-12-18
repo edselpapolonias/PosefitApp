@@ -21,6 +21,7 @@ import { resolveWorkoutContext } from '../../../services/workoutDaySessionServic
 import CameraInactivityOverlay from '../../../components/CameraInactivityOverlay';
 import useCameraInactivity from '../../../hooks/useCameraInactivity';
 import ExerciseReadinessButton, { describeExerciseStartError } from '../../../components/ExerciseReadinessCheck';
+import WorkoutExitGuard from '../../../components/WorkoutExitGuard';
 import { sendPoseFrameSafely } from '../../../utils/poseFrame';
 
 function readConfig() {
@@ -382,6 +383,9 @@ export default function LungeCameraPage() {
   }, [onResults, resetCycle, stopResources]);
 
   useLayoutEffect(() => () => stopResources(), [stopResources]);
+  const hasProgress = useCallback(() => (
+    correctRef.current > 0 || incorrectRef.current.length > 0 || cycleRef.current.attemptStarted
+  ), []);
 
   if (!hasConfig) return <div className="camera-session camera-session--lunge camera-session--configuration-error"><header className="camera-session__header"><button className="camera-session__back" type="button" onClick={() => navigate('/exercises/lunge')}><i className="fa-solid fa-arrow-left" />Back to configuration</button><div className="camera-session__brand">POSE<span>FIT</span></div></header><main className="camera-configuration-error"><span className="camera-configuration-error__icon"><i className="fa-solid fa-sliders" /></span><h1>Workout configuration required</h1><p>Choose your reps, sets, and rest time before starting.</p><button type="button" onClick={() => navigate('/exercises/lunge')}>Configure Lunge</button></main></div>;
 
@@ -395,12 +399,10 @@ export default function LungeCameraPage() {
     ? Math.min(perLegReps.left, targetReps) + Math.min(perLegReps.right, targetReps)
     : setCompletedReps;
   const backPath = workoutContext?.detailsRoute || '/exercises/lunge';
-  const handleBack = () => {
-    stopResources();
-    navigate(backPath);
-  };
+  const handleBack = () => navigate(backPath);
   return (
     <div className="camera-session camera-session--lunge">
+      {started && <WorkoutExitGuard hasProgress={hasProgress} onSave={() => finish(complete ? 'completed' : 'ended')} />}
       <header className="camera-session__header"><button className="camera-session__back" type="button" onClick={handleBack}><i className="fa-solid fa-arrow-left" />Back</button><div className="camera-session__title"><span className="camera-session__exercise-icon"><i className="fa-solid fa-person-walking" /></span><span><h1>Lunge</h1><small>{workoutContext ? `${workoutContext.planName} · Week ${workoutContext.week} · Round ${workoutContext.currentRound} · ` : ''}Set {displayedSet} of {displayedTotalSets} · {targetReps} reps{requiresPerLeg ? ' each leg' : ''}</small></span></div><span className={`camera-session__status camera-session__status--${tone}`}><span />{status}</span><div className="camera-session__actions">{started && <button className={`camera-session__voice${muted ? ' camera-session__voice--muted' : ''}`} type="button" onClick={() => setMuted((old) => { mutedRef.current = !old; if (!old) window.speechSynthesis.cancel(); return !old; })}><i className={`fa-solid ${muted ? 'fa-volume-xmark' : 'fa-volume-high'}`} /><span>{muted ? 'Muted' : 'Voice on'}</span></button>}<div className="camera-session__timer"><i className="fa-regular fa-clock" />{formatTime(sessionTime)}</div></div></header>
       <main className="camera-session__workspace" style={styles.workspace}>
         <aside className="camera-session__progress" style={styles.panel}>

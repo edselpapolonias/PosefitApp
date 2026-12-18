@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArcElement,
@@ -98,16 +98,6 @@ function StatCard({ icon, title, value, unit, comparison, comparisonType, period
         <strong>{value}<b>{unit}</b></strong>
         {support || <Comparison item={comparison} type={comparisonType} periodDays={periodDays} />}
       </div>
-      <svg className="progress-stat__spark" viewBox="0 0 68 34" aria-hidden="true">
-        <defs>
-          <linearGradient id={`progress-spark-${icon}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#ff5a0a" stopOpacity="0.22" />
-            <stop offset="100%" stopColor="#ff5a0a" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <path d="M1 31 C8 30 10 21 18 22 C26 23 27 13 36 14 C45 16 48 7 57 10 C62 11 65 6 67 4 L67 34 L1 34 Z" fill={`url(#progress-spark-${icon})`} stroke="none" />
-        <path d="M1 31 C8 30 10 21 18 22 C26 23 27 13 36 14 C45 16 48 7 57 10 C62 11 65 6 67 4" />
-      </svg>
     </article>
   );
 }
@@ -116,7 +106,27 @@ function EmptyChart({ icon, children }) {
   return <div className="progress-chart-empty"><i className={`fa-regular ${icon}`} aria-hidden="true" /><p>{children}</p></div>;
 }
 
-function AccuracyChart({ chart }) {
+function ChartValues({ title, rangeLabel, interval, points, values, valueLabel, formatValue }) {
+  return (
+    <details className="progress-chart-values">
+      <summary>View {title.toLowerCase()} data</summary>
+      <table>
+        <caption>{title} for {rangeLabel.toLowerCase()}</caption>
+        <thead><tr><th scope="col">Period</th><th scope="col">{valueLabel}</th></tr></thead>
+        <tbody>
+          {points.map((point, index) => (
+            <tr key={point.date}>
+              <th scope="row">{interval === 'month' ? point.label : `${interval === 'week' ? 'Week of ' : ''}${formatDate(point.date)}`}</th>
+              <td>{formatValue(values[index])}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
+  );
+}
+
+function AccuracyChart({ chart, rangeLabel }) {
   const points = useMemo(() => chart?.accuracy || [], [chart]);
   const hasData = points.some((point) => point.value !== null);
   const data = useMemo(() => ({
@@ -149,10 +159,16 @@ function AccuracyChart({ chart }) {
       y: { min: 0, max: 100, border: { display: false }, grid: { color: gridColor }, ticks: { color: axisColor, font: chartFont, stepSize: 25, callback: (value) => `${value}%` } },
     },
   }), []);
-  return hasData ? <div className="progress-chart"><Line data={data} options={options} /></div> : <EmptyChart icon="fa-chart-line">No form accuracy data for this period.</EmptyChart>;
+  if (!hasData) return <EmptyChart icon="fa-chart-line">No form accuracy data for this period.</EmptyChart>;
+  return (
+    <>
+      <div className="progress-chart"><Line data={data} options={options} aria-label={`Form accuracy over time for ${rangeLabel.toLowerCase()}`} /></div>
+      <ChartValues title="Form accuracy" rangeLabel={rangeLabel} interval={chart.interval} points={points} values={data.datasets[0].data} valueLabel="Average accuracy" formatValue={(value) => value == null ? 'No data' : `${compactNumber(value)}%`} />
+    </>
+  );
 }
 
-function WorkoutTimeChart({ chart, hasSessions }) {
+function WorkoutTimeChart({ chart, rangeLabel, hasSessions }) {
   const points = useMemo(() => chart?.workoutTime || [], [chart]);
   const data = useMemo(() => ({
     labels: points.map((point) => point.label),
@@ -177,7 +193,13 @@ function WorkoutTimeChart({ chart, hasSessions }) {
       y: { beginAtZero: true, border: { display: false }, grid: { color: gridColor }, ticks: { color: axisColor, font: chartFont, precision: 0 } },
     },
   }), []);
-  return hasSessions ? <div className="progress-chart"><Bar data={data} options={options} /></div> : <EmptyChart icon="fa-chart-bar">No workout time data for this period.</EmptyChart>;
+  if (!hasSessions || !points.length) return <EmptyChart icon="fa-chart-bar">No workout time data for this period.</EmptyChart>;
+  return (
+    <>
+      <div className="progress-chart"><Bar data={data} options={options} aria-label={`Workout time in minutes for ${rangeLabel.toLowerCase()}`} /></div>
+      <ChartValues title="Workout time" rangeLabel={rangeLabel} interval={chart.interval} points={points} values={data.datasets[0].data} valueLabel="Minutes" formatValue={compactNumber} />
+    </>
+  );
 }
 
 function Panel({ title, aside, className = '', children }) {
@@ -267,7 +289,7 @@ function ExerciseProgress({ exercises }) {
   return (
     <Panel title="Exercise Progress" className="progress-exercises">
       <div className="progress-exercises__table" role="table" aria-label="Exercise progress">
-        <div className="progress-exercises__head" role="row"><span>Exercise</span><span>Avg. Form Accuracy</span><span>Total Reps / Time</span><span>Progress Over Time (Accuracy)</span></div>
+        <div className="progress-exercises__head" role="row"><span role="columnheader">Exercise</span><span role="columnheader">Avg. Form Accuracy</span><span role="columnheader">Total Reps / Time</span><span role="columnheader">Progress Over Time (Accuracy)</span></div>
         {exercises.map((exercise) => (
           <div className="progress-exercises__row" role="row" key={exercise.exercise}>
             <div className="progress-exercises__name" role="cell"><span><img src={exerciseIcons[exercise.exercise]} alt="" /></span><div><strong>{exercise.name}</strong><small>{exercise.sessions} {exercise.sessions === 1 ? 'session' : 'sessions'}</small></div></div>
@@ -281,7 +303,8 @@ function ExerciseProgress({ exercises }) {
   );
 }
 
-function AccuracyDistribution({ distribution }) {
+function AccuracyDistribution({ distribution, rangeLabel }) {
+  const categoriesId = useId();
   const categories = useMemo(() => distribution?.categories || [], [distribution]);
   const data = useMemo(() => ({
     labels: categories.map((item) => item.label),
@@ -296,8 +319,11 @@ function AccuracyDistribution({ distribution }) {
   return (
     <Panel title="Form Accuracy Distribution" className="progress-distribution">
       {distribution.total ? <>
-        <div className="progress-donut"><Doughnut data={data} options={options} /><span><strong>{distribution.total}</strong><small>Sessions</small></span></div>
-        <ul>{categories.map((item) => <li key={item.key}><i style={{ background: item.color }} /><span>{item.label}</span><strong>{item.count} ({Math.round((item.count / distribution.total) * 100)}%)</strong></li>)}</ul>
+        <div className="progress-donut">
+          <Doughnut data={data} options={options} aria-label={`Form accuracy distribution for ${rangeLabel.toLowerCase()}, ${distribution.total} scored ${distribution.total === 1 ? 'session' : 'sessions'}`} aria-describedby={categoriesId} />
+          <span aria-hidden="true"><strong>{distribution.total}</strong><small>Sessions</small></span>
+        </div>
+        <ul id={categoriesId}>{categories.map((item) => <li key={item.key}><i style={{ background: item.color }} /><span>{item.label}</span><strong>{item.count} ({Math.round((item.count / distribution.total) * 100)}%)</strong></li>)}</ul>
       </> : <div className="progress-panel-empty"><i className="fa-solid fa-chart-pie" /><p>No form accuracy data for this period.</p></div>}
     </Panel>
   );
@@ -363,15 +389,15 @@ export default function ProgressPage() {
           <section className="progress-stats" aria-label={`${rangeLabel} progress statistics`}>{statCards.map((card) => <StatCard key={card.title} {...card} periodDays={comparisons?.periodDays} />)}</section>
 
           <div className="progress-chart-grid">
-            <Panel title="Form Accuracy Over Time" aside={stats.averageAccuracy == null ? null : <span className="progress-panel-total">Avg: {compactNumber(stats.averageAccuracy)}%</span>}><AccuracyChart chart={data.charts} /></Panel>
-            <Panel title="Workout Time (Minutes)" aside={<span className="progress-panel-total">Total: {formatDuration(stats.totalDuration, true)}</span>}><WorkoutTimeChart chart={data.charts} hasSessions={stats.sessions > 0} /></Panel>
+            <Panel title="Form Accuracy Over Time" aside={stats.averageAccuracy == null ? null : <span className="progress-panel-total">Avg: {compactNumber(stats.averageAccuracy)}%</span>}><AccuracyChart chart={data.charts} rangeLabel={rangeLabel} /></Panel>
+            <Panel title="Workout Time (Minutes)" aside={<span className="progress-panel-total">Total: {formatDuration(stats.totalDuration, true)}</span>}><WorkoutTimeChart chart={data.charts} rangeLabel={rangeLabel} hasSessions={stats.sessions > 0} /></Panel>
           </div>
 
           <div className="progress-middle-grid"><Consistency consistency={data.consistency} rangeLabel={rangeLabel} /><Highlights highlights={data.highlights} /></div>
 
           <div className="progress-bottom-grid">
             <ExerciseProgress exercises={data.exercises} />
-            <aside className="progress-sidebar"><AccuracyDistribution distribution={data.accuracyDistribution} /><StreakCard streak={data.consistency.longestStreak} /></aside>
+            <aside className="progress-sidebar"><AccuracyDistribution distribution={data.accuracyDistribution} rangeLabel={rangeLabel} /><StreakCard streak={data.consistency.longestStreak} /></aside>
           </div>
 
           <section className={`progress-banner progress-banner--${data.banner.tone}`}>

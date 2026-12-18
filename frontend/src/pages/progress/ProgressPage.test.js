@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import ProgressPage from './ProgressPage';
 import { getProgress } from '../../services/progressService';
@@ -10,9 +10,9 @@ jest.mock('react-router-dom', () => ({
   Link: ({ to, state, children, ...props }) => <a href={to} data-back-to={state?.backTo} {...props}>{children}</a>,
 }), { virtual: true });
 jest.mock('react-chartjs-2', () => ({
-  Line: () => <div data-testid="line-chart" />,
-  Bar: () => <div data-testid="bar-chart" />,
-  Doughnut: () => <div data-testid="doughnut-chart" />,
+  Line: ({ 'aria-label': label }) => <canvas role="img" data-testid="line-chart" aria-label={label} />,
+  Bar: ({ 'aria-label': label }) => <canvas role="img" data-testid="bar-chart" aria-label={label} />,
+  Doughnut: ({ 'aria-label': label, 'aria-describedby': describedBy }) => <canvas role="img" data-testid="doughnut-chart" aria-label={label} aria-describedby={describedBy} />,
 }));
 
 function response(range = '30d') {
@@ -74,9 +74,13 @@ test('renders persisted progress data, all exercises, and exact highlight links'
   expect(screen.getByRole('link', { name: 'View Best Form Accuracy session summary' })).toHaveAttribute('href', '/history/session/best-session');
   expect(screen.getByRole('link', { name: 'View Longest Workout session summary' })).toHaveAttribute('href', '/history/session/long-session');
   expect(screen.getByRole('link', { name: 'View Most Reps in a Workout session summary' })).toHaveAttribute('href', '/history/session/rep-session');
-  expect(screen.getAllByTestId('line-chart')).toHaveLength(1);
-  expect(screen.getByTestId('bar-chart')).toBeInTheDocument();
-  expect(screen.getByTestId('doughnut-chart')).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: 'Form accuracy over time for 30 days' })).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: 'Workout time in minutes for 30 days' })).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: 'Form accuracy distribution for 30 days, 3 scored sessions' })).toHaveAccessibleDescription(expect.stringContaining('Good'));
+  const accuracy = screen.getByText('View form accuracy data').closest('details');
+  const workoutTime = screen.getByText('View workout time data').closest('details');
+  expect(within(accuracy).getByText('91%')).toBeInTheDocument();
+  expect(within(workoutTime).getByText('15')).toBeInTheDocument();
 });
 
 test('one range selector reloads the synchronized snapshot', async () => {
@@ -88,4 +92,5 @@ test('one range selector reloads the synchronized snapshot', async () => {
   await waitFor(() => expect(getProgress).toHaveBeenLastCalledWith('7d', expect.any(AbortSignal)));
   expect(screen.getByRole('button', { name: '7 Days' })).toHaveAttribute('aria-pressed', 'true');
   expect(await screen.findByText('2 / 7')).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: 'Form accuracy over time for 7 days' })).toBeInTheDocument();
 });

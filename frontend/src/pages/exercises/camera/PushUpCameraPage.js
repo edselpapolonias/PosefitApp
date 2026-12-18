@@ -22,6 +22,7 @@ import { resolveWorkoutContext } from '../../../services/workoutDaySessionServic
 import CameraInactivityOverlay from '../../../components/CameraInactivityOverlay';
 import useCameraInactivity from '../../../hooks/useCameraInactivity';
 import ExerciseReadinessButton, { describeExerciseStartError } from '../../../components/ExerciseReadinessCheck';
+import WorkoutExitGuard from '../../../components/WorkoutExitGuard';
 import { sendPoseFrameSafely } from '../../../utils/poseFrame';
 
 function storedConfig() {
@@ -455,6 +456,9 @@ export default function PushUpCameraPage() {
   }, [onResults, resetCycle, stopResources]);
 
   useLayoutEffect(() => () => stopResources(), [stopResources]);
+  const hasProgress = useCallback(() => (
+    correctRepsRef.current > 0 || incorrectRepsRef.current.length > 0 || interruptedIssuesRef.current.length > 0 || cycleRef.current.attemptStarted
+  ), []);
 
   if (!hasConfig) {
     return (
@@ -482,15 +486,11 @@ export default function PushUpCameraPage() {
   const displayedSet = workoutContext?.currentSet || currentSet;
   const displayedTotalSets = workoutContext?.totalSets || targetSets;
   const backPath = workoutContext?.detailsRoute || '/exercises/push-up';
-  const handleBack = () => {
-    stopResources();
-    navigate(backPath);
-  };
-
   return (
     <div className="camera-session camera-session--push-up">
+      {isStarted && <WorkoutExitGuard hasProgress={hasProgress} onSave={() => finishSession(workoutComplete ? 'completed' : 'ended')} />}
       <header className="camera-session__header">
-        <button className="camera-session__back" type="button" onClick={handleBack}>
+        <button className="camera-session__back" type="button" onClick={() => navigate(backPath)}>
           <i className="fa-solid fa-arrow-left" aria-hidden="true" />Back
         </button>
         <div className="camera-session__title">

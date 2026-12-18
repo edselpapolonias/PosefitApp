@@ -775,3 +775,12 @@
 [2026-11-24T21:37:22.162093] Authentication result for progress-user: SUCCESS
 [2026-11-24T21:37:22.171933] Login session started for progress-user
 [2026-11-24T21:37:22.209236] Gemini coach feedback failed [provider_error]: provider busy
+[2026-11-26T21:08:31.586584] Login attempt: username=admin
+[2026-11-26T21:08:32.269173] Authentication result for admin: SUCCESS
+[2026-11-26T21:08:32.432744] Login session started for admin
+[2026-11-29T14:38:40.003954] Login attempt: username=admin
+[2026-11-29T14:38:41.628744] Authentication result for admin: SUCCESS
+[2026-11-29T14:38:41.867130] Login session started for admin
+[2026-12-18T19:08:33.535271] Login attempt: username=admin
+[2026-12-18T19:08:34.677655] Authentication result for admin: SUCCESS
+[2026-12-18T19:08:34.905598] Login session started for admin

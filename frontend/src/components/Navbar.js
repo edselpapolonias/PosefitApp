@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import axios from 'axios';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { apiUrl } from '../services/apiConfig';
@@ -24,44 +24,67 @@ function getStoredUser() {
 export default function Navbar({ activeItem }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const navigationId = useId();
+  const accountId = useId();
+  const navigationRef = useRef(null);
+  const navigationButtonRef = useRef(null);
+  const accountMenuRef = useRef(null);
+  const accountButtonRef = useRef(null);
+  const [openMenu, setOpenMenu] = useState(null);
+  const [logoutLoading, setLogoutLoading] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
+  const navigationOpen = openMenu === 'navigation';
+  const accountMenuOpen = openMenu === 'account';
+
+  const toggleMenu = (menu) => {
+    setOpenMenu((open) => open === menu ? null : menu);
+    setLogoutError('');
+  };
+
   const handleNavigation = (event, path) => {
     // Keep modified clicks (new tab/window) and parent-page navigation intact.
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    if (location.pathname === path && !location.search && !location.hash) event.preventDefault();
-    setAccountMenuOpen(false);
+    if (location.pathname === path && !location.search && !location.hash) {
+      event.preventDefault();
+      if (navigationOpen && navigationRef.current?.contains(event.currentTarget)) navigationButtonRef.current?.focus();
+      if (accountMenuOpen && accountMenuRef.current?.contains(event.currentTarget)) accountButtonRef.current?.focus();
+    }
+    setOpenMenu(null);
     setLogoutError('');
   };
-  const accountMenuRef = useRef(null);
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const [logoutLoading, setLogoutLoading] = useState(false);
-  const [logoutError, setLogoutError] = useState('');
   const user = getStoredUser();
   const displayName = user.first_name || user.username || 'User';
   const initials = `${user.first_name?.[0] || user.username?.[0] || 'U'}${user.last_name?.[0] || ''}`.toUpperCase();
 
   useEffect(() => {
-    if (!accountMenuOpen) return undefined;
+    if (!openMenu) return undefined;
 
-    const closeOnOutsideClick = (event) => {
-      if (!accountMenuRef.current?.contains(event.target)) {
-        setAccountMenuOpen(false);
-        setLogoutError('');
-      }
+    const menu = openMenu === 'account' ? accountMenuRef.current : navigationRef.current;
+    const button = openMenu === 'account' ? accountButtonRef.current : navigationButtonRef.current;
+    const closeMenu = () => {
+      setOpenMenu(null);
+      setLogoutError('');
+    };
+
+    const closeWhenOutside = (event) => {
+      if (!menu?.contains(event.target) && !button?.contains(event.target)) closeMenu();
     };
     const closeOnEscape = (event) => {
       if (event.key === 'Escape') {
-        setAccountMenuOpen(false);
-        setLogoutError('');
+        closeMenu();
+        if (menu?.contains(document.activeElement) || button === document.activeElement) button?.focus();
       }
     };
 
-    document.addEventListener('pointerdown', closeOnOutsideClick);
+    document.addEventListener('pointerdown', closeWhenOutside);
+    document.addEventListener('focusin', closeWhenOutside);
     document.addEventListener('keydown', closeOnEscape);
     return () => {
-      document.removeEventListener('pointerdown', closeOnOutsideClick);
+      document.removeEventListener('pointerdown', closeWhenOutside);
+      document.removeEventListener('focusin', closeWhenOutside);
       document.removeEventListener('keydown', closeOnEscape);
     };
-  }, [accountMenuOpen]);
+  }, [openMenu]);
 
   const handleLogout = async () => {
     if (logoutLoading) return;
@@ -111,9 +134,25 @@ export default function Navbar({ activeItem }) {
           </span>
         </NavLink>
 
-        <nav className="top-navbar__links" aria-label="Primary navigation">
+        <button
+          className="top-navbar__nav-toggle"
+          type="button"
+          ref={navigationButtonRef}
+          aria-expanded={navigationOpen}
+          aria-controls={navigationId}
+          onClick={() => toggleMenu('navigation')}
+        >
+          <i className="fa-solid fa-bars" aria-hidden="true" />
+          Menu
+        </button>
+
+        <nav
+          id={navigationId}
+          ref={navigationRef}
+          className={`top-navbar__links${navigationOpen ? ' top-navbar__links--open' : ''}`}
+          aria-label="Primary navigation"
+        >
           {navigationItems.map((item) => (
-            item.path ? (
             <NavLink
               key={item.label}
               to={item.path}
@@ -122,11 +161,6 @@ export default function Navbar({ activeItem }) {
             >
               {item.label}
             </NavLink>
-            ) : (
-              <span key={item.label} className={`top-navbar__link${activeItem === item.label ? ' top-navbar__link--active' : ''}`} aria-disabled="true">
-                {item.label}
-              </span>
-            )
           ))}
         </nav>
 
@@ -135,43 +169,37 @@ export default function Navbar({ activeItem }) {
             <button
               className="top-navbar__account"
               type="button"
+              ref={accountButtonRef}
               aria-label={`Account menu for ${displayName}`}
-              aria-haspopup="menu"
+              aria-controls={accountId}
               aria-expanded={accountMenuOpen}
-              onClick={() => {
-                setAccountMenuOpen((open) => !open);
-                setLogoutError('');
-              }}
+              onClick={() => toggleMenu('account')}
             >
               <span className="top-navbar__avatar" aria-hidden="true">{initials}</span>
               <span className="top-navbar__user-name">{displayName}</span>
               <i className={`fa-solid fa-chevron-down top-navbar__chevron${accountMenuOpen ? ' top-navbar__chevron--open' : ''}`} aria-hidden="true" />
             </button>
 
-            {accountMenuOpen && (
-              <div className="top-navbar__dropdown" role="menu">
-                <NavLink
-                  className="top-navbar__menu-item"
-                  to="/user"
-                  role="menuitem"
-                  onClick={(event) => handleNavigation(event, '/user')}
-                >
-                  <i className="fa-regular fa-user" aria-hidden="true" />
-                  <span>User</span>
-                </NavLink>
-                <button
-                  className="top-navbar__logout"
-                  type="button"
-                  role="menuitem"
-                  disabled={logoutLoading}
-                  onClick={handleLogout}
-                >
-                  <i className="fa-solid fa-arrow-right-from-bracket" aria-hidden="true" />
-                  <span>{logoutLoading ? 'Logging out...' : 'Log out'}</span>
-                </button>
-                {logoutError && <p className="top-navbar__logout-error" role="alert">{logoutError}</p>}
-              </div>
-            )}
+            <div className="top-navbar__dropdown" id={accountId} hidden={!accountMenuOpen}>
+              <NavLink
+                className="top-navbar__menu-item"
+                to="/user"
+                onClick={(event) => handleNavigation(event, '/user')}
+              >
+                <i className="fa-regular fa-user" aria-hidden="true" />
+                <span>User</span>
+              </NavLink>
+              <button
+                className="top-navbar__logout"
+                type="button"
+                disabled={logoutLoading}
+                onClick={handleLogout}
+              >
+                <i className="fa-solid fa-arrow-right-from-bracket" aria-hidden="true" />
+                <span>{logoutLoading ? 'Logging out...' : 'Log out'}</span>
+              </button>
+              {logoutError && <p className="top-navbar__logout-error" role="alert">{logoutError}</p>}
+            </div>
           </div>
         </div>
       </div>

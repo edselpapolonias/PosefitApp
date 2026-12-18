@@ -22,6 +22,7 @@ import { resolveWorkoutContext } from '../../../services/workoutDaySessionServic
 import CameraInactivityOverlay from '../../../components/CameraInactivityOverlay';
 import useCameraInactivity from '../../../hooks/useCameraInactivity';
 import ExerciseReadinessButton, { describeExerciseStartError } from '../../../components/ExerciseReadinessCheck';
+import WorkoutExitGuard from '../../../components/WorkoutExitGuard';
 import { sendPoseFrameSafely } from '../../../utils/poseFrame';
 
 function readStoredWorkoutConfig() {
@@ -544,6 +545,7 @@ export default function PlankCameraPage() {
   }, [clearCanvas, onResults, resetSetTracking, stopResources]);
 
   const stopSession = useCallback(() => finishSession('ended'), [finishSession]);
+  const hasProgress = useCallback(() => totalEvaluatedMsRef.current > 0, []);
 
   useLayoutEffect(() => () => stopResources(), [stopResources]);
 
@@ -593,10 +595,6 @@ export default function PlankCameraPage() {
   const displayedSet = workoutContext?.currentSet || currentSet;
   const displayedTotalSets = workoutContext?.totalSets || totalSets;
   const backPath = workoutContext?.detailsRoute || '/exercises/plank';
-  const handleBack = () => {
-    stopResources();
-    navigate(backPath);
-  };
   const feedbackColor = sessionPhase === PLANK_SESSION_STATES.PLANK_ACTIVE
     ? currentColor.hex
     : sessionPhase === PLANK_SESSION_STATES.VALIDATING_POSITION
@@ -605,8 +603,9 @@ export default function PlankCameraPage() {
 
   return (
     <div className="camera-session camera-session--plank">
+      {isStarted && <WorkoutExitGuard hasProgress={hasProgress} onSave={workoutComplete ? () => finishSession('completed') : stopSession} />}
       <header className="camera-session__header">
-        <button className="camera-session__back" type="button" onClick={handleBack}>
+        <button className="camera-session__back" type="button" onClick={() => navigate(backPath)}>
           <i className="fa-solid fa-arrow-left" aria-hidden="true" />
           Back
         </button>

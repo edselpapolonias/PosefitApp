@@ -849,8 +849,7 @@
 
 @media (max-width: 980px) {
   .workout-plan-controls { align-items: stretch; flex-direction: column; }
-  .workout-plan-filters { overflow-x: auto; padding-bottom: 3px; scrollbar-width: none; }
-  .workout-plan-filters::-webkit-scrollbar { display: none; }
+  .workout-plan-filters { flex-wrap: wrap; }
   .workout-plan-sort { width: min(100%, 520px); }
 }
 
@@ -924,11 +923,12 @@
   }
 
   .workout-plan-filters {
-    gap: 10px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .workout-plan-filters button,
-  .workout-plan-filters button:first-child { min-width: auto; height: 44px; }
+  .workout-plan-filters button:first-child { min-width: 0; min-height: 44px; height: auto; padding: 7px 8px; white-space: normal; }
 
   .workout-plan-sort {
     width: 100%;

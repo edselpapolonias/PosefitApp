@@ -116,7 +116,7 @@
   border: 0;
   border-right: 1px solid #e0e6ed;
   border-radius: 0;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -127,8 +127,12 @@
 
 .progress-range button.is-active {
   color: #fff;
-  background: linear-gradient(100deg, #ff4d00, #ff6512);
-  box-shadow: 0 5px 13px rgba(244, 91, 18, 0.2);
+  background: var(--posefit-action);
+}
+
+.progress-range button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
 }
 
 .progress-error {
@@ -195,8 +199,6 @@
 }
 
 .progress-stat__copy {
-  position: relative;
-  z-index: 1;
   min-width: 0;
 }
 
@@ -204,7 +206,7 @@
   min-height: 0;
   margin: 0 0 5px;
   color: #17223a;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.4;
 }
@@ -221,7 +223,7 @@
 
 .progress-stat > div > strong b {
   margin-left: 5px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0;
 }
@@ -233,27 +235,10 @@
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
-  color: #9197a3;
-  font-size: 8px;
+  color: var(--posefit-secondary-text);
+  font-size: 12px;
   font-style: normal;
   line-height: 1.45;
-}
-
-.progress-stat__spark {
-  position: absolute;
-  right: 10px;
-  bottom: 15px;
-  width: 58px;
-  height: 30px;
-  overflow: visible;
-}
-
-.progress-stat__spark path:last-child {
-  fill: none;
-  stroke: #ff5a0a;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.6;
 }
 
 .progress-stat__comparison span {
@@ -261,14 +246,12 @@
 }
 
 .progress-stat__comparison em {
-  color: #9aa0aa;
   font-style: normal;
   font-weight: 400;
 }
 
-.progress-stat__comparison--up span { color: #24a14c; }
-.progress-stat__comparison--down span { color: #de614f; }
-.progress-stat__comparison--same span { color: #697182; }
+.progress-stat__comparison--up span { color: #176e3d; }
+.progress-stat__comparison--down span { color: #a83328; }
 
 .progress-chart-grid,
 .progress-middle-grid,
@@ -324,6 +307,45 @@
   height: 260px;
   padding-top: 14px;
 }
+
+.progress-chart-values {
+  margin-top: 8px;
+  border-top: 1px solid #edf0f3;
+  color: var(--posefit-secondary-text);
+  font-size: 13px;
+}
+
+.progress-chart-values summary {
+  min-height: 44px;
+  padding: 12px 2px;
+  color: var(--posefit-action);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.progress-chart-values summary:focus-visible {
+  outline: 2px solid var(--posefit-action);
+  outline-offset: 2px;
+}
+
+.progress-chart-values table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.progress-chart-values caption {
+  padding: 4px 0 8px;
+  text-align: left;
+}
+
+.progress-chart-values :is(th, td) {
+  padding: 7px 8px;
+  border-bottom: 1px solid #edf0f3;
+}
+
+.progress-chart-values thead { background: #f7f8fa; }
+.progress-chart-values tbody th { font-weight: 500; }
 
 .progress-chart-empty,
 .progress-panel-empty {
@@ -848,7 +870,7 @@
   .progress-hero { padding-inline: 16px; }
   .progress-hero__eyebrow { font-size: 15px; }
   .progress-hero h1 { font-size: 30px; letter-spacing: -1px; }
-  .progress-range button { padding-right: 7px; padding-left: 7px; font-size: 10px; }
+  .progress-range button { padding-right: 7px; padding-left: 7px; }
   .progress-stats { padding-inline: 12px; }
   .progress-error,
   .progress-chart-grid,
@@ -858,9 +880,7 @@
   .progress-skeleton { margin-right: 12px; margin-left: 12px; }
   .progress-stat { min-height: 142px; padding: 15px 13px; flex-direction: column; gap: 7px; }
   .progress-stat__icon { width: 38px; height: 38px; border-radius: 10px; font-size: 18px; }
-  .progress-stat h2 { font-size: 10px; }
   .progress-stat > div > strong { font-size: 24px; }
-  .progress-stat__spark { right: 7px; bottom: 12px; width: 48px; }
   .progress-panel { padding: 16px 14px; }
   .progress-consistency__weekdays,
   .progress-consistency__days { gap: 5px; }

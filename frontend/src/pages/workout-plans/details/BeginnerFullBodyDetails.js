@@ -102,6 +102,7 @@ export default function BeginnerFullBodyDetails() {
                 <div className="beginner-plan-overview__facts">
                   {planFacts.map((fact) => <PlanFact fact={fact} key={fact.label} />)}
                 </div>
+                <button className="beginner-start-button" type="button" onClick={preparePlan}><i className="fa-solid fa-play" aria-hidden="true" />Start This Plan</button>
                 <div className="beginner-plan-overview__quote">
                   <i className="fa-solid fa-quote-left" aria-hidden="true" />
                   <span>Small steps every day lead to big results.</span>
@@ -173,7 +174,6 @@ export default function BeginnerFullBodyDetails() {
                 <h3>You Will Need</h3>
                 <div><i className="fa-solid fa-circle-check" aria-hidden="true" /><span><strong>Your Body</strong><small>No equipment needed</small></span></div>
               </div>
-              <button className="beginner-start-button" type="button" onClick={preparePlan}><i className="fa-solid fa-play" aria-hidden="true" />Start This Plan</button>
 
             </section>
 

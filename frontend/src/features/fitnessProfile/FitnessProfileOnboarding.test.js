@@ -28,6 +28,11 @@ const initialData = {
   shouldOnboard: true,
 };
 
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
+});
+
 beforeEach(() => {
   localStorage.setItem('user', JSON.stringify({ username: 'new-user' }));
   getFitnessProfile.mockReset();
@@ -42,7 +47,10 @@ test('uses the sign-up age as read-only and skips affected areas when limitation
   const age = screen.getByLabelText('Age');
   expect(age).toHaveValue('21');
   expect(age).toHaveAttribute('readonly');
+  expect(screen.getByRole('dialog')).toHaveAttribute('open');
+  expect(screen.getByRole('heading', { name: 'Tell Us Your Age' })).toHaveFocus();
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getByRole('heading', { name: "What's Your Fitness Level?" })).toHaveFocus();
   fireEvent.click(screen.getByRole('radio', { name: /Beginner/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   fireEvent.click(screen.getByRole('radio', { name: 'Less than 6 months' }));
@@ -62,6 +70,20 @@ test('uses the sign-up age as read-only and skips affected areas when limitation
     affectedAreas: [],
   }));
   expect(onComplete).toHaveBeenCalled();
+});
+
+test('returns focus to the previously focused element when onboarding closes', () => {
+  const { rerender } = render(<button type="button">Dashboard action</button>);
+  const dashboardAction = screen.getByRole('button', { name: 'Dashboard action' });
+  dashboardAction.focus();
+
+  rerender(<><button type="button">Dashboard action</button><FitnessProfileOnboarding initialData={initialData} onComplete={jest.fn()} /></>);
+  const dialog = screen.getByRole('dialog');
+  expect(dialog).toContainElement(document.activeElement);
+  expect(fireEvent(dialog, new Event('cancel', { cancelable: true }))).toBe(false);
+
+  rerender(<><button type="button">Dashboard action</button></>);
+  expect(dashboardAction).toHaveFocus();
 });
 
 test('shows the optional sixth step for Yes and allows the disclosure to be skipped', async () => {

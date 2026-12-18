@@ -86,6 +86,39 @@ export function describeExerciseStartError(error) {
   return 'PoseFit could not start the camera session. Check the camera and internet connection, then try again.';
 }
 
+function ExerciseReadinessFailure({ detail, error, onCancel, onRetry }) {
+  const dialogRef = useRef(null);
+  const titleId = useId();
+  const descriptionId = useId();
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
+  return createPortal(
+    <dialog
+      ref={dialogRef}
+      className="exercise-readiness-failure"
+      aria-labelledby={titleId}
+      aria-describedby={descriptionId}
+      onCancel={(event) => { event.preventDefault(); onCancel(); }}
+    >
+      <h2 id={titleId}>Exercise readiness check</h2>
+      <div className="exercise-readiness__error" id={descriptionId} role="alert">
+        <i className="fa-solid fa-circle-info" aria-hidden="true" />
+        <div><strong>{detail}</strong><p>{error}</p></div>
+      </div>
+      <div className="exercise-readiness__actions">
+        <button type="button" className="is-secondary" onClick={onCancel}>Cancel</button>
+        <button type="button" className="is-primary" onClick={onRetry}>Try again</button>
+      </div>
+    </dialog>,
+    document.body,
+  );
+}
+
 function ExerciseReadinessPanel({ videoRef, exerciseName, onReady, onCancel, onRetry }) {
   const titleId = useId();
   const descriptionId = useId();
@@ -101,12 +134,6 @@ function ExerciseReadinessPanel({ videoRef, exerciseName, onReady, onCancel, onR
   useEffect(() => {
     headingRef.current?.focus();
   }, []);
-
-  useEffect(() => {
-    if (!portalTarget.classList?.contains('camera-session__camera')) return undefined;
-    portalTarget.classList.add('exercise-readiness-active');
-    return () => portalTarget.classList.remove('exercise-readiness-active');
-  }, [portalTarget]);
 
   useEffect(() => {
     let cancelled = false;
@@ -146,7 +173,6 @@ function ExerciseReadinessPanel({ videoRef, exerciseName, onReady, onCancel, onR
       if (cancelled || completed) return;
       updateCheck(checkId, 'error', detail);
       setError(instruction);
-      setMessage('Readiness check paused. Follow the instruction below, then try again.');
       setIsPositioning(false);
       await releaseResources();
     };
@@ -291,6 +317,15 @@ function ExerciseReadinessPanel({ videoRef, exerciseName, onReady, onCancel, onR
     };
   }, [videoRef]);
 
+  if (error) {
+    return <ExerciseReadinessFailure
+      detail={checks.find((check) => check.status === 'error')?.detail}
+      error={error}
+      onCancel={onCancel}
+      onRetry={onRetry}
+    />;
+  }
+
   return createPortal(
     <section
       className={`exercise-readiness${isPositioning ? ' exercise-readiness--positioning' : ''}`}
@@ -323,10 +358,8 @@ function ExerciseReadinessPanel({ videoRef, exerciseName, onReady, onCancel, onR
             <p><strong>Position for {exerciseName}</strong><span>Use good lighting and move far enough back for your full body to remain visible.</span></p>
           </div>
         )}
-        {error && <p className="exercise-readiness__error" role="alert"><i className="fa-solid fa-circle-info" aria-hidden="true" />{error}</p>}
         <div className="exercise-readiness__actions">
           <button type="button" className="is-secondary" onClick={onCancel}>Cancel</button>
-          {error && <button type="button" className="is-primary" onClick={onRetry}>Try again</button>}
         </div>
       </div>
     </section>,
@@ -335,12 +368,19 @@ function ExerciseReadinessPanel({ videoRef, exerciseName, onReady, onCancel, onR
 }
 
 export default function ExerciseReadinessButton({ videoRef, exerciseName, onReady }) {
+  const triggerRef = useRef(null);
   const [isActive, setIsActive] = useState(false);
   const [attempt, setAttempt] = useState(0);
+
+  function cancel() {
+    setIsActive(false);
+    requestAnimationFrame(() => triggerRef.current?.focus());
+  }
 
   return (
     <>
       <button
+        ref={triggerRef}
         className="camera-session__start-button"
         type="button"
         data-readiness-check="true"
@@ -355,7 +395,7 @@ export default function ExerciseReadinessButton({ videoRef, exerciseName, onRead
           videoRef={videoRef}
           exerciseName={exerciseName}
           onReady={() => { setIsActive(false); onReady(); }}
-          onCancel={() => setIsActive(false)}
+          onCancel={cancel}
           onRetry={() => setAttempt((current) => current + 1)}
         />
       )}
