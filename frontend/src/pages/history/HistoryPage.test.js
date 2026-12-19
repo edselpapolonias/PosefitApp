@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import HistoryPage from './HistoryPage';
 import { getExerciseHistory, getExerciseHistoryOverview, getHistory } from '../../services/historyService';
@@ -166,6 +166,57 @@ test('shows real plan instances without turning By Plan into the workouts table'
   expect(screen.queryByRole('table')).not.toBeInTheDocument();
 });
 
+test('separates unavailable history from a successful response with no workouts or plans', async () => {
+  getHistory.mockRejectedValueOnce(new Error('Service unavailable')).mockResolvedValueOnce({
+    ...historyData,
+    stats: { totalWorkouts: 0, totalDuration: 0, workoutPlansCompleted: 0, averageAccuracy: null, bestStreak: 0 },
+    sessions: { ...historyData.sessions, items: [], totalItems: 0, totalPages: 1 },
+    activityOverview: [], topExercises: [], achievements: {}, planHistory: [],
+  });
+  renderHistory();
+
+  expect(await screen.findByText('Workout analytics unavailable.')).toBeInTheDocument();
+  expect(screen.getByText('Workout sessions unavailable.')).toBeInTheDocument();
+  expect(screen.queryByText('No sessions yet')).not.toBeInTheDocument();
+  expect(screen.queryByText('No score yet')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'By Plan' }));
+  expect(screen.getByText('Workout plan history unavailable.')).toBeInTheDocument();
+  expect(screen.queryByText('No Workout Plan history yet')).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText('No Workout Plan history yet')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'All Workouts' }));
+  expect(screen.getByText('No workout history yet')).toBeInTheDocument();
+  expect(screen.getByText('No sessions yet')).toBeInTheDocument();
+});
+
+test('keeps History Retry focused during a failed retry and announces recovery on success', async () => {
+  let failRetry;
+  let finishRetry;
+  getHistory.mockRejectedValueOnce(new Error('Service unavailable'))
+    .mockImplementationOnce(() => new Promise((resolve, reject) => { failRetry = reject; }))
+    .mockImplementationOnce(() => new Promise((resolve) => { finishRetry = resolve; }));
+  renderHistory();
+
+  const button = await screen.findByRole('button', { name: 'Retry' });
+  button.focus();
+  fireEvent.click(button);
+  expect(button).toHaveFocus();
+  expect(button).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(button);
+  expect(getHistory).toHaveBeenCalledTimes(2);
+
+  await act(async () => failRetry(new Error('Still unavailable')));
+  expect(screen.getByRole('button', { name: 'Retry' })).toBe(button);
+  expect(button).toHaveFocus();
+  fireEvent.click(button);
+  await act(async () => finishRetry(historyData));
+
+  expect(screen.getByRole('heading', { name: 'Workout History' })).toHaveFocus();
+  expect(screen.getByRole('status')).toHaveTextContent('Workout history updated.');
+  expect(screen.getByRole('table', { name: 'All workouts' })).toBeInTheDocument();
+});
+
 test('searches by exercise name and uses the actual page count', async () => {
   renderHistory();
   expect((await screen.findAllByText('Squat')).length).toBeGreaterThan(0);
@@ -177,6 +228,24 @@ test('searches by exercise name and uses the actual page count', async () => {
   await waitFor(() => expect(getHistory).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, search: 'PLANK' })));
 });
 
+test('clears an empty All Workouts search, keeps the sort, and returns focus', async () => {
+  getHistory.mockImplementation(({ page, search }) => Promise.resolve({
+    ...historyData,
+    sessions: { ...historyData.sessions, page, items: search ? [] : historyData.sessions.items },
+  }));
+  renderHistory();
+  await screen.findByRole('link', { name: 'View Summary' });
+  const search = screen.getByRole('textbox', { name: 'Search workouts' });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Sort workout history' }), { target: { value: 'oldest' } });
+  fireEvent.change(search, { target: { value: 'banana' } });
+  fireEvent.click(await screen.findByRole('button', { name: 'Clear search' }));
+
+  expect(search).toHaveValue('');
+  expect(search).toHaveFocus();
+  expect(await screen.findByRole('link', { name: 'View Summary' })).toBeInTheDocument();
+  expect(getHistory).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, search: '', sort: 'oldest' }));
+});
+
 test('opens By Exercise and renders the prototype master-detail exercise dashboard', async () => {
   renderHistory();
   await screen.findByText('8', { selector: '.history-stat-card strong' });
@@ -185,7 +254,7 @@ test('opens By Exercise and renders the prototype master-detail exercise dashboa
 
   expect(await screen.findByRole('heading', { name: 'Exercises', level: 2 })).toBeInTheDocument();
   expect(screen.getAllByRole('heading', { level: 1 })).toEqual([screen.getByRole('heading', { name: 'Workout History' })]);
-  expect(screen.getByRole('heading', { name: 'Squat', level: 2 })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Squat', level: 2 })).toBeInTheDocument();
   expect(getExerciseHistoryOverview).toHaveBeenCalledWith(expect.any(AbortSignal));
   expect(getExerciseHistory).toHaveBeenCalledWith('squat', { page: 1, signal: expect.any(AbortSignal) });
   expect(screen.getByRole('button', { name: /Squat.*2 sessions/ })).toHaveAttribute('aria-pressed', 'true');
@@ -199,7 +268,7 @@ test('opens By Exercise and renders the prototype master-detail exercise dashboa
 
   const exerciseSearch = screen.getByRole('textbox', { name: 'Search exercises' });
   fireEvent.change(exerciseSearch, { target: { value: 'no match' } });
-  expect(screen.getByRole('status')).toHaveTextContent('No matching exercises');
+  expect(screen.getByText('No matching exercises')).toHaveAttribute('role', 'status');
   expect(screen.getByText(/Showing Squat history/)).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Recent Squat Sessions' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
@@ -207,6 +276,44 @@ test('opens By Exercise and renders the prototype master-detail exercise dashboa
   expect(exerciseSearch).toHaveFocus();
   expect(screen.getByRole('button', { name: /Squat.*2 sessions/ })).toHaveAttribute('aria-pressed', 'true');
   expect(screen.queryByText(/Showing Squat history/)).not.toBeInTheDocument();
+});
+
+test('keeps the exercise list and focus while loading and ignores a superseded selection', async () => {
+  let finishPlank, finishPushUp;
+  getExerciseHistory.mockImplementation((id) => {
+    if (id === 'plank') return new Promise((resolve) => { finishPlank = resolve; });
+    if (id === 'push-up') return new Promise((resolve) => { finishPushUp = resolve; });
+    return Promise.resolve(squatDetail);
+  });
+  renderHistory();
+  fireEvent.click(screen.getByRole('button', { name: 'By Exercise' }));
+  await screen.findByRole('heading', { name: 'Recent Squat Sessions' });
+
+  const rail = screen.getByRole('complementary', { name: 'Exercises' });
+  const plank = within(rail).getByRole('button', { name: /Plank/ });
+  const pushUp = within(rail).getByRole('button', { name: /Push-up/ });
+  plank.focus();
+  fireEvent.click(plank);
+  expect(plank).toHaveFocus();
+  expect(plank).toHaveAttribute('aria-pressed', 'true');
+  const exerciseResults = within(screen.getByRole('region', { name: 'Exercise history results' }));
+  expect(exerciseResults.getByRole('status')).toHaveTextContent('Loading Plank history');
+  expect(pushUp).toBeEnabled();
+
+  pushUp.focus();
+  fireEvent.click(pushUp);
+  await act(async () => {
+    finishPushUp({ ...squatDetail, exercise: 'push-up', name: 'Push-up' });
+  });
+  await act(async () => {
+    finishPlank({ ...squatDetail, exercise: 'plank', name: 'Plank' });
+  });
+
+  expect(pushUp).toHaveFocus();
+  expect(screen.getByRole('heading', { name: 'Recent Push-up Sessions' })).toBeInTheDocument();
+  expect(exerciseResults.getByRole('status')).toHaveTextContent('Push-up history loaded');
+  expect(screen.queryByRole('heading', { name: 'Recent Plank Sessions' })).not.toBeInTheDocument();
+  expect(getExerciseHistoryOverview).toHaveBeenCalledTimes(1);
 });
 
 test('renders one exercise lifetime summary and links exact sessions to the existing summary', async () => {
@@ -217,10 +324,30 @@ test('renders one exercise lifetime summary and links exact sessions to the exis
   expect(getExerciseHistory).toHaveBeenCalledWith('squat', { page: 1, signal: expect.any(AbortSignal) });
   expect(screen.getByText('60 reps')).toBeInTheDocument();
   expect(screen.getByText('94%', { selector: '.history-personal-bests strong' })).toBeInTheDocument();
-  const table = screen.getByRole('table');
+  const table = screen.getByRole('table', { name: 'Recent Squat sessions' });
   expect(within(table).getAllByRole('columnheader').map((heading) => heading.textContent)).toEqual([
     'Date & Time', 'Sets × Target', 'Duration', 'Form Accuracy', 'Result', 'Action',
   ]);
   expect(screen.getByRole('link', { name: 'View' })).toHaveAttribute('href', '/history/session/squat-detail-1');
   expect(screen.queryByRole('link', { name: 'Back to By Exercise' })).not.toBeInTheDocument();
+});
+
+test('provides the dates, scores, and counts represented in the exercise charts', async () => {
+  mockExerciseId = 'squat';
+  renderHistory();
+  const trend = await screen.findByText('View form accuracy values');
+  const frequency = screen.getByText('View workout frequency values');
+  fireEvent.click(trend);
+  fireEvent.click(frequency);
+
+  const accuracyValues = screen.getByRole('table', { name: 'Form accuracy by session' });
+  const accuracyRows = within(accuracyValues).getAllByRole('row');
+  expect(within(accuracyRows[1]).getByRole('rowheader')).toHaveTextContent('Sep 20, 2026');
+  expect(within(accuracyRows[1]).getByRole('cell')).toHaveTextContent('90%');
+  expect(within(accuracyRows[2]).getByRole('cell')).toHaveTextContent('94%');
+
+  const frequencyValues = screen.getByRole('table', { name: 'Completed sessions by month and weekday' });
+  expect(within(frequencyValues).getByRole('columnheader', { name: 'Tuesday' })).toBeInTheDocument();
+  const july = within(frequencyValues).getByRole('rowheader', { name: 'Jul 2026' }).closest('tr');
+  expect(within(july).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['0', '1', '0', '0', '0', '0', '0']);
 });

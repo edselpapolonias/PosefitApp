@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Pose } from '@mediapipe/pose';
 import './ExerciseReadinessCheck.css';
@@ -122,6 +122,7 @@ function ExerciseReadinessFailure({ detail, error, onCancel, onRetry }) {
 function ExerciseReadinessPanel({ videoRef, exerciseName, onReady, onCancel, onRetry }) {
   const titleId = useId();
   const descriptionId = useId();
+  const dialogRef = useRef(null);
   const headingRef = useRef(null);
   const onReadyRef = useRef(onReady);
   const [checks, setChecks] = useState(initialChecks);
@@ -131,9 +132,13 @@ function ExerciseReadinessPanel({ videoRef, exerciseName, onReady, onCancel, onR
   const portalTarget = videoRef.current?.closest('.camera-session__camera') || document.body;
   onReadyRef.current = onReady;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return undefined;
+    dialog.showModal();
     headingRef.current?.focus();
-  }, []);
+    return () => dialog.close();
+  }, [error]);
 
   useEffect(() => {
     let cancelled = false;
@@ -327,12 +332,12 @@ function ExerciseReadinessPanel({ videoRef, exerciseName, onReady, onCancel, onR
   }
 
   return createPortal(
-    <section
+    <dialog
+      ref={dialogRef}
       className={`exercise-readiness${isPositioning ? ' exercise-readiness--positioning' : ''}`}
-      role="dialog"
-      aria-modal="true"
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
+      onCancel={(event) => { event.preventDefault(); onCancel(); }}
     >
       <div className="exercise-readiness__panel">
         <div className="exercise-readiness__heading">
@@ -362,7 +367,7 @@ function ExerciseReadinessPanel({ videoRef, exerciseName, onReady, onCancel, onR
           <button type="button" className="is-secondary" onClick={onCancel}>Cancel</button>
         </div>
       </div>
-    </section>,
+    </dialog>,
     portalTarget,
   );
 }

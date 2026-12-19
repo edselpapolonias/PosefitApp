@@ -60,12 +60,18 @@
 }
 
 .dashboard-welcome h1 {
+  width: fit-content;
   margin: 0;
   color: #0b1a31;
   font-size: clamp(32px, 3vw, 44px);
   font-weight: 700;
   line-height: 1.14;
   letter-spacing: -1.4px;
+}
+
+.dashboard-welcome h1:focus-visible {
+  outline: 2px solid var(--posefit-action);
+  outline-offset: 3px;
 }
 
 .dashboard-welcome__intro {
@@ -218,8 +224,7 @@
   outline-offset: 3px;
 }
 
-.dashboard-period,
-.dashboard-plan-count {
+.dashboard-period {
   padding: 5px 9px;
   color: #66738a;
   border: 1px solid #e1e6ed;
@@ -359,18 +364,20 @@
 }
 
 .dashboard-streak__calendar {
-  margin-top: 30px;
+  margin: 30px 0 0;
+  padding: 0;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 5px;
+  list-style: none;
 }
 
-.dashboard-streak__calendar > div {
+.dashboard-streak__calendar > li {
   display: grid;
   justify-items: center;
   gap: 15px;
-  color: #66738a;
-  font-size: 10px;
+  color: var(--posefit-secondary-text);
+  font-size: 12px;
 }
 
 .dashboard-streak__day {
@@ -378,11 +385,12 @@
   height: 25px;
   display: grid;
   place-items: center;
-  color: #68768c;
+  color: var(--posefit-secondary-text);
   background: #fafbfc;
   border: 1px solid #dce2eb;
   border-radius: 50%;
-  font-size: 9px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .dashboard-streak__day.is-logged-in {
@@ -429,6 +437,8 @@
 .dashboard-recent > header > a {
   min-height: 34px;
   padding: 6px 4px;
+  color: var(--posefit-action);
+  font-size: 13px;
 }
 
 .dashboard-recent__list,
@@ -656,7 +666,8 @@
   line-height: 1.3;
 }
 
-.dashboard-next > header + h3 {
+.dashboard-next > header + h3,
+.dashboard-plan-picker + h3 {
   margin-top: 12px;
 }
 
@@ -750,48 +761,48 @@
   text-decoration: none;
 }
 
-.dashboard-plan-carousel {
-  margin-top: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 17px;
+.dashboard-plan-picker {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
 }
 
-.dashboard-plan-carousel button {
-  width: 44px;
-  height: 44px;
-  flex: 0 0 44px;
-  display: grid;
-  place-items: center;
-  color: var(--posefit-action);
-  background: #ffffff;
-  border: 1px solid #e3e7ec;
-  border-radius: 7px;
+.dashboard-plan-picker button {
+  min-height: 44px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  color: #17223a;
+  background: #fff;
+  border: 1px solid #d9dfe7;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
   cursor: pointer;
 }
 
-.dashboard-plan-carousel button:hover {
-  background: #fff4ed;
+.dashboard-plan-picker button:hover,
+.dashboard-plan-picker button[aria-pressed="true"] {
+  border-color: var(--posefit-action);
+  background: #fff7f0;
 }
 
-.dashboard-plan-carousel > div {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.dashboard-plan-picker small {
+  color: var(--posefit-secondary-text);
+  font-size: 12px;
 }
 
-.dashboard-plan-carousel > div span {
-  width: 6px;
-  height: 6px;
-  background: #d9dee7;
-  border-radius: 50%;
+.dashboard-plan-picker small[data-status="completed"] {
+  color: #17603b;
 }
 
-.dashboard-plan-carousel > div span.is-active {
-  width: 17px;
-  background: #f45b12;
-  border-radius: 99px;
+.dashboard-plan-picker small[data-status="in_progress"] {
+  color: #184f9b;
 }
 
 .dashboard-plan-state {
@@ -837,6 +848,28 @@
 
 .dashboard-plan-empty .dashboard-start {
   margin-top: 18px;
+}
+
+.dashboard-plan-empty__actions {
+  width: 100%;
+  margin-top: 16px;
+  display: grid;
+  gap: 8px;
+}
+
+.dashboard-plan-empty__actions .dashboard-start {
+  margin-top: 0;
+}
+
+.dashboard-page .dashboard-start--secondary {
+  color: var(--posefit-action);
+  background: #fff;
+  border-color: #d8bdad;
+}
+
+.dashboard-page .dashboard-start--secondary:hover {
+  color: var(--posefit-action-hover);
+  background: #fff4ed;
 }
 
 .dashboard-help {
@@ -886,12 +919,30 @@
 }
 
 .dashboard-error button {
+  min-height: 44px;
   padding: 7px 13px;
-  color: #d54805;
+  color: var(--posefit-action);
   background: #ffffff;
   border: 1px solid #ff9f6d;
   border-radius: 8px;
+  font: inherit;
+  font-weight: 650;
   cursor: pointer;
+}
+
+.dashboard-error button[aria-disabled="true"] {
+  color: var(--posefit-secondary-text);
+  cursor: default;
+}
+
+.dashboard-recovered {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  color: #23543d;
+  background: #f0f8f3;
+  border: 1px solid #b8d7c4;
+  border-radius: 10px;
+  font-size: 14px;
 }
 
 .dashboard-loading-area {

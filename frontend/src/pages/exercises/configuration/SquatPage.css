@@ -724,12 +724,26 @@
   box-shadow: 0 4px 14px rgba(28, 39, 54, 0.025);
 }
 
-.squat-redesign__workout > h2 {
+.squat-redesign__workout > h2,
+.squat-redesign__workout-header h2 {
   margin: 0 0 20px;
   color: #111827;
   font-size: 21px;
   font-weight: 700;
   letter-spacing: -0.35px;
+}
+
+.squat-redesign__workout-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+
+.squat-redesign__workout-header h2 {
+  margin: 0;
 }
 
 .squat-presets {
@@ -986,6 +1000,12 @@
   animation: squat-tab-enter 180ms ease both;
 }
 
+.squat-tab-panel:focus-visible {
+  outline: 2px solid var(--posefit-action);
+  outline-offset: 3px;
+  border-radius: 9px;
+}
+
 @keyframes squat-tab-enter {
   from { opacity: 0; transform: translateY(3px); }
   to { opacity: 1; transform: translateY(0); }
@@ -1036,27 +1056,38 @@
   line-height: 1.85;
 }
 
-.squat-about button {
+.squat-demo-button {
   width: 100%;
   min-height: 47px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 12px;
-  color: #ff5a0a;
-  font-size: 12px;
+  color: var(--posefit-action);
+  font-size: 14px;
   font-weight: 600;
   background: #ffffff;
-  border: 1px solid #ff6f29;
+  border: 1px solid var(--posefit-action);
   border-radius: 10px;
   cursor: pointer;
 }
 
-.squat-about button:hover,
-.squat-about button:focus-visible {
-  color: #ffffff;
-  background: #ff5a0a;
-  outline: none;
+.squat-redesign__workout-header .squat-demo-button {
+  width: auto;
+  min-height: 44px;
+  padding: 8px 12px;
+  gap: 8px;
+}
+
+.squat-demo-button:hover {
+  color: var(--posefit-action-hover);
+  background: #fff4ed;
+  border-color: var(--posefit-action-hover);
+}
+
+.squat-demo-button:focus-visible {
+  outline: 2px solid var(--posefit-action);
+  outline-offset: 3px;
 }
 
 .squat-overview-lower {
@@ -1342,6 +1373,50 @@
   grid-column: 3;
   justify-self: end;
   font-size: 20px;
+}
+
+@media (min-width: 900px) {
+  .squat-redesign__workout--with-demo {
+    container: squat-workout / inline-size;
+  }
+}
+
+@container squat-workout (min-width: 620px) {
+  .squat-redesign__setup {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    align-items: end;
+    gap: 16px;
+    margin: 16px 0;
+  }
+
+  .squat-redesign__setup .squat-redesign__config {
+    margin: 0;
+    border: 1px solid #e5e9ee;
+    border-radius: 10px;
+  }
+
+  .squat-redesign__setup .squat-config__heading,
+  .squat-page--configuration .squat-redesign__setup .squat-config__row {
+    margin-inline: 14px;
+  }
+
+  .squat-page--configuration .squat-redesign__setup .squat-config__row {
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+
+  .squat-redesign__setup .squat-config__icon {
+    font-size: 22px;
+  }
+
+  .squat-redesign__review > :first-child {
+    margin-top: 0;
+  }
+
+  .squat-redesign__review > .squat-redesign__start {
+    margin-bottom: 0;
+  }
 }
 
 @media (max-width: 1220px) {

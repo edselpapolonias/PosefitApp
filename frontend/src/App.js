@@ -26,6 +26,7 @@ import UserProfilePage from './pages/user/UserProfilePage';
 import NotFoundPage from './pages/NotFoundPage';
 import ExerciseConnectionNotice from './components/ExerciseConnectionNotice';
 import RouteAccessibility from './components/RouteAccessibility';
+import SessionRecovery from './components/SessionRecovery';
 
 function PrivateRoute({ children }) {
   const user = localStorage.getItem('user');
@@ -36,7 +37,7 @@ function AppLayout() {
   return (
     <RouteAccessibility>
       <ExerciseConnectionNotice />
-      <Outlet />
+      <SessionRecovery><Outlet /></SessionRecovery>
     </RouteAccessibility>
   );
 }

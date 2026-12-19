@@ -603,10 +603,10 @@
 }
 
 .user-profile__form-actions button {
-  min-height: 40px;
+  min-height: 44px;
   padding: 9px 17px;
   font-family: inherit;
-  font-size: 10px;
+  font-size: 14px;
   font-weight: 650;
   border-radius: 7px;
   cursor: pointer;
@@ -618,22 +618,24 @@
   border: 1px solid #d7dde4;
 }
 
-.user-profile__form-actions .is-cancel:hover,
-.user-profile__form-actions .is-cancel:focus-visible {
+.user-profile__form-actions .is-cancel:hover:not(:disabled) {
   background: #f5f6f8;
-  outline: none;
 }
 
 .user-profile__form-actions .is-save {
   color: #fff;
-  background: #ff5a0a;
-  border: 1px solid #ff5a0a;
+  background: var(--posefit-action);
+  border: 1px solid var(--posefit-action);
 }
 
-.user-profile__form-actions .is-save:hover,
-.user-profile__form-actions .is-save:focus-visible {
-  background: #e95008;
-  outline: none;
+.user-profile__form-actions .is-save:hover:not(:disabled) {
+  background: var(--posefit-action-hover);
+  border-color: var(--posefit-action-hover);
+}
+
+.user-profile__form-actions button:focus-visible {
+  outline: 2px solid var(--posefit-action);
+  outline-offset: 2px;
 }
 
 .user-profile__form-actions button:disabled {

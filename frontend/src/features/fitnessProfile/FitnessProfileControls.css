@@ -21,9 +21,16 @@
   transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
 }
 
-.fitness-choice:hover,
-.fitness-choice:focus-visible {
+.fitness-choice:hover {
   border-color: #ff9b68;
+}
+
+.fitness-choice:has(.fitness-choice__radio:focus-visible) {
+  outline: 2px solid var(--posefit-action);
+  outline-offset: 2px;
+}
+
+.fitness-choice:has(.fitness-choice__radio:focus-visible) .fitness-choice__radio {
   outline: none;
 }
 
@@ -33,20 +40,12 @@
   box-shadow: 0 0 0 2px rgba(255, 90, 10, 0.1);
 }
 
-.fitness-choice__indicator {
+.fitness-choice__radio {
   width: 21px;
   height: 21px;
-  display: grid;
-  place-items: center;
-  color: #fff;
-  font-size: 10px;
-  border: 1.5px solid #bbc3ce;
-  border-radius: 50%;
-}
-
-.fitness-choice--selected .fitness-choice__indicator {
-  background: #ff5a0a;
-  border-color: #ff5a0a;
+  margin: 0;
+  accent-color: var(--posefit-action);
+  cursor: inherit;
 }
 
 .fitness-choice strong,

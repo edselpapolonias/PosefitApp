@@ -14,6 +14,7 @@ import {
 } from 'chart.js';
 import { Bar, Doughnut, Line } from 'react-chartjs-2';
 import Navbar from '../../components/Navbar';
+import useRequestRetry from '../../hooks/useRequestRetry';
 import { getProgress } from '../../services/progressService';
 import squatIcon from '../../images/icon-squat.png';
 import pushUpIcon from '../../images/icon-push-up.png';
@@ -29,6 +30,12 @@ const RANGE_OPTIONS = [
   { key: '30d', label: '30 Days' },
   { key: 'all', label: 'All Time' },
 ];
+
+const consistencyStatusLabels = {
+  completed: 'Completed',
+  partial: 'Partial',
+  missed: 'Missed',
+};
 
 const exerciseIcons = {
   squat: squatIcon,
@@ -112,13 +119,13 @@ function EmptyChart({ icon, children }) {
   return <div className="progress-chart-empty"><i className={`fa-regular ${icon}`} aria-hidden="true" /><p>{children}</p></div>;
 }
 
-function ChartValues({ title, rangeLabel, interval, points, values, valueLabel, formatValue }) {
+function ChartValues({ title, rangeLabel, interval, points, values, valueLabel, formatValue, summary, periodLabel = 'Period' }) {
   return (
     <details className="progress-chart-values">
-      <summary>View {title.toLowerCase()} data</summary>
+      <summary>{summary || `View ${title.toLowerCase()} data`}</summary>
       <table>
         <caption>{title} for {rangeLabel.toLowerCase()}</caption>
-        <thead><tr><th scope="col">Period</th><th scope="col">{valueLabel}</th></tr></thead>
+        <thead><tr><th scope="col">{periodLabel}</th><th scope="col">{valueLabel}</th></tr></thead>
         <tbody>
           {points.map((point, index) => (
             <tr key={point.date}>
@@ -228,13 +235,30 @@ function Consistency({ consistency, rangeLabel }) {
           <div className="progress-consistency__days" role="img" aria-label={`${consistency.activeDays} active workout days out of ${consistency.dayCount}`}>
             {visibleDays.map((day, index) => <span key={day.date} className={`is-${day.status}`} title={`${day.date}: ${day.status}`} style={index === 0 ? { gridColumnStart: firstWeekday } : undefined} />)}
           </div>
-          <div className="progress-consistency__legend"><span><i className="is-completed" />Completed</span><span><i className="is-partial" />Partial</span><span><i className="is-missed" />Missed</span></div>
+          <div className="progress-consistency__legend">
+            {Object.entries(consistencyStatusLabels).map(([status, label]) => (
+              <span key={status}><i className={`is-${status}`} aria-hidden="true" />{label}</span>
+            ))}
+          </div>
         </div>
         <div className="progress-consistency__score">
           <div style={{ '--progress': `${consistency.percentage * 3.6}deg` }}><span><strong>{consistency.percentage}%</strong><small>Consistency</small></span></div>
           <p><strong>{consistency.activeDays} / {consistency.dayCount} days</strong><span>with a completed workout</span></p>
         </div>
       </div>
+      {visibleDays.length > 0 && (
+        <ChartValues
+          title="Daily activity"
+          summary="View daily activity"
+          rangeLabel={hiddenCount > 0 ? `the most recent ${visibleDays.length} days` : rangeLabel}
+          interval="day"
+          points={visibleDays}
+          values={visibleDays.map(({ status }) => status)}
+          periodLabel="Date"
+          valueLabel="Workout status"
+          formatValue={(status) => consistencyStatusLabels[status] || 'Status unavailable'}
+        />
+      )}
     </Panel>
   );
 }
@@ -367,7 +391,9 @@ export default function ProgressPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [attempt, setAttempt] = useState(0);
+  const headingRef = useRef(null);
+  const { attempt, status, retry, finishRetry, resetRetry, buttonRef } = useRequestRetry(headingRef);
+  const retrying = status === 'retrying';
   const allTimeButtonRef = useRef(null);
 
   useEffect(() => {
@@ -376,15 +402,22 @@ export default function ProgressPage() {
     setError('');
     setData(null);
     getProgress(range, controller.signal)
-      .then(setData)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        finishRetry(true);
+        setData(result);
+      })
       .catch((failure) => {
-        if (failure.code !== 'ERR_CANCELED') setError('We couldn’t load your progress right now. Please try again.');
+        if (controller.signal.aborted || failure.code === 'ERR_CANCELED') return;
+        finishRetry(false);
+        setError('We couldn’t load your progress right now. Please try again.');
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [range, attempt]);
+  }, [range, attempt, finishRetry]);
 
   const setRange = (nextRange) => {
+    if (nextRange !== range) resetRetry();
     const params = new URLSearchParams(searchParams);
     if (nextRange === '30d') params.delete('range');
     else params.set('range', nextRange);
@@ -418,7 +451,7 @@ export default function ProgressPage() {
       <Navbar activeItem="Progress" />
       <main className="progress-main">
         <header className="progress-hero">
-          <div className="progress-hero__content"><h1>Progress</h1><p>Compare form accuracy, workout time, and how often you trained.</p></div>
+          <div className="progress-hero__content"><h1 ref={headingRef} tabIndex={-1}>Progress</h1><p>Compare form accuracy, workout time, and how often you trained.</p></div>
           <div className="progress-range" role="group" aria-label="Progress time range">
             {RANGE_OPTIONS.map((option) => (
               <button key={option.key} ref={option.key === 'all' ? allTimeButtonRef : undefined} type="button" className={range === option.key ? 'is-active' : ''} aria-pressed={range === option.key} onClick={() => setRange(option.key)}>
@@ -428,7 +461,15 @@ export default function ProgressPage() {
           </div>
         </header>
 
-        {error && <div className="progress-error" role="alert"><span>{error}</span><button type="button" onClick={() => setAttempt((value) => value + 1)}>Retry</button></div>}
+        {(error || retrying) && (
+          <div className="progress-error">
+            <span role={retrying ? undefined : 'alert'}>{retrying ? 'Reloading your progress.' : error}</span>
+            <button ref={buttonRef} type="button" aria-disabled={retrying} onClick={retry}>{retrying ? 'Retrying…' : 'Retry'}</button>
+          </div>
+        )}
+        <p className="sr-only" role="status">
+          {retrying ? 'Reloading your progress.' : status === 'recovered' ? 'Progress updated.' : ''}
+        </p>
         {loading && <ProgressSkeleton />}
         {data && (stats.sessions > 0 ? <>
           <section className="progress-stats" aria-label={`${rangeLabel} progress statistics`}>{statCards.map((card) => <StatCard key={card.title} {...card} periodDays={comparisons?.periodDays} />)}</section>

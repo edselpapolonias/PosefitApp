@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Navbar from '../../components/Navbar';
 import FitnessProfileOnboardingGate from '../../features/fitnessProfile/FitnessProfileOnboarding';
@@ -33,12 +33,25 @@ const recentWorkoutIcons = {
 };
 const formatNumber = (value) => new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(value);
 const dateLabel = (date) => new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
+const streakDateFormatter = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
 
 function workoutStatus(plan, workout) {
   if ((plan.completedWorkoutIds || []).includes(workout.id)) return 'completed';
   const serverSession = (plan.daySessions || []).find((session) => session.workoutId === workout.id);
   const localSession = readWorkoutDaySession(workoutDaySessionId(plan, workout));
   return serverSession?.status === 'active' || localSession?.status === 'active' ? 'in_progress' : 'available';
+}
+
+const todayWorkoutPriority = { in_progress: 0, available: 1, completed: 2 };
+const todayWorkoutLabels = { in_progress: 'In progress', available: 'Due today', completed: 'Completed' };
+
+function getWorkoutPreview({ plan, workout, nextWorkout, status }) {
+  const prerequisite = status !== 'completed' && nextWorkout && nextWorkout.id !== workout.id ? nextWorkout : null;
+  return {
+    prerequisite,
+    workout: prerequisite || workout,
+    status: prerequisite ? workoutStatus(plan, prerequisite) : status,
+  };
 }
 
 export function dashboardWorkoutSelection(activePlans = [], today) {
@@ -65,7 +78,9 @@ export function dashboardWorkoutSelection(activePlans = [], today) {
     }));
   });
 
-  const todayItems = scheduled.filter(({ workout }) => workout.scheduledDate === today);
+  const todayItems = scheduled
+    .filter(({ workout }) => workout.scheduledDate === today)
+    .sort((left, right) => todayWorkoutPriority[getWorkoutPreview(left).status] - todayWorkoutPriority[getWorkoutPreview(right).status]);
   if (todayItems.length) return { mode: 'today', items: todayItems, plans };
 
   const upcoming = scheduled
@@ -107,12 +122,25 @@ function WorkoutTime({ data }) {
 function LoginStreak({ data, error }) {
   return <section className="dashboard-panel dashboard-streak" aria-labelledby="login-streak-title">
     <header><h2 id="login-streak-title">Login Streak</h2><span className="dashboard-period">This Week</span></header>
-    <div className="dashboard-streak__calendar">{DAY_NAMES.map((day, index) => <div key={day}>
-      <span>{day}</span>
-      <span className={`dashboard-streak__day${data?.days[index].loggedIn ? ' is-logged-in' : ''}`} aria-label={`${day}${data ? `, ${dateLabel(data.days[index].date)}, ${data.days[index].loggedIn ? 'logged in' : 'no login recorded'}` : ', unavailable'}`}>
-        {data?.days[index].loggedIn ? <i className="fa-solid fa-check" aria-hidden="true" /> : data?.days[index].date.slice(-2)}
-      </span>
-    </div>)}</div>
+    {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- Keep list semantics when list markers are removed. */}
+    <ul className="dashboard-streak__calendar" role="list" aria-label="Daily logins this week" aria-hidden={!data}>
+      {DAY_NAMES.map((weekday, index) => {
+        const day = data?.days[index];
+        return (
+          <li key={weekday} aria-hidden={!day}>
+            <span aria-hidden="true">{weekday}</span>
+            <span className={`dashboard-streak__day${day?.loggedIn ? ' is-logged-in' : ''}`} aria-hidden="true">
+              {day?.loggedIn ? <i className="fa-solid fa-check" /> : day?.date.slice(-2)}
+            </span>
+            {day && (
+              <span className="sr-only">
+                {`${streakDateFormatter.format(new Date(`${day.date}T12:00:00Z`))}, ${day.loggedIn ? 'logged in' : 'no login recorded'}`}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
     <div className="dashboard-streak__result"><i className="fa-regular fa-circle-check" aria-hidden="true" /><div><strong>{data ? `${data.currentStreak} consecutive login ${data.currentStreak === 1 ? 'day' : 'days'}` : error ? 'Streak unavailable' : 'Loading streak…'}</strong>{data && <p>{`Longest streak: ${data.bestStreak} ${data.bestStreak === 1 ? 'day' : 'days'}`}</p>}</div></div>
   </section>;
 }
@@ -204,13 +232,12 @@ function RecentWorkouts({ sessions, loading, error }) {
   </section>;
 }
 
-function PlanPreview({ data, error }) {
-  const selection = data ? dashboardWorkoutSelection(data.activePlans, data.today) : null;
+function PlanPreview({ selection, error, firstWorkout }) {
   const signature = selection?.items.map(({ plan, workout, status }) => `${plan.instanceId}-${workout.id}-${status}`).join('|') || selection?.mode;
-  const [slide, setSlide] = useState(0);
-  useEffect(() => setSlide(0), [signature]);
-  const item = selection?.items[slide] || selection?.items[0];
-  const slideCount = selection?.items.length || 0;
+  const [workoutSelection, setWorkoutSelection] = useState(null);
+  const selectedIndex = workoutSelection && workoutSelection.signature === signature ? workoutSelection.index : 0;
+  const item = selection?.items[selectedIndex];
+  const hasMultipleWorkouts = selection?.items.length > 1;
 
   let card;
   if (!selection) {
@@ -220,8 +247,25 @@ function PlanPreview({ data, error }) {
     </section>;
   } else if (selection.mode === 'empty') {
     card = <section className="dashboard-panel dashboard-next dashboard-plan-state">
-      <header><h2>Workout Plan</h2></header>
-      <div className="dashboard-plan-empty"><span><i className="fa-regular fa-calendar" aria-hidden="true" /></span><h3>No Active Plan</h3><p>Choose a plan to add workouts to your schedule.</p><Link className="dashboard-start" to="/workout-plans"><i className="fa-solid fa-compass" aria-hidden="true" />Browse Workout Plans</Link></div>
+      <header><h2>{firstWorkout ? 'Start your first workout' : 'Workout Plan'}</h2></header>
+      <div className="dashboard-plan-empty">
+        <span aria-hidden="true"><i className={firstWorkout ? 'fa-solid fa-person-running' : 'fa-regular fa-calendar'} /></span>
+        {firstWorkout ? (
+          <>
+            <p>Try one exercise or choose a routine with scheduled workouts.</p>
+            <div className="dashboard-plan-empty__actions">
+              <Link className="dashboard-start" to="/exercises">Choose an exercise</Link>
+              <Link className="dashboard-start dashboard-start--secondary" to="/workout-plans">Browse Workout Plans</Link>
+            </div>
+          </>
+        ) : (
+          <>
+            <h3>No Active Plan</h3>
+            <p>Choose a plan to add workouts to your schedule.</p>
+            <Link className="dashboard-start" to="/workout-plans"><i className="fa-solid fa-compass" aria-hidden="true" />Browse Workout Plans</Link>
+          </>
+        )}
+      </div>
     </section>;
   } else if (selection.mode === 'rest') {
     const plan = selection.plans[0];
@@ -230,18 +274,36 @@ function PlanPreview({ data, error }) {
       <div className="dashboard-plan-empty"><span><i className="fa-solid fa-mug-hot" aria-hidden="true" /></span><span className="dashboard-preview-label">Rest Day</span><h3>{plan.name}</h3><p>No workout is scheduled for today, and this plan has no remaining future workout dates.</p><Link className="dashboard-start" to={planRoutes[plan.id]}><i className="fa-solid fa-calendar-days" aria-hidden="true" />View Active Plan</Link></div>
     </section>;
   } else {
-    const completed = item.status === 'completed';
-    const prerequisite = !completed && item.nextWorkout && item.nextWorkout.id !== item.workout.id ? item.nextWorkout : null;
-    const workout = prerequisite || item.workout;
-    const inProgress = (prerequisite ? workoutStatus(item.plan, workout) : item.status) === 'in_progress';
+    const { prerequisite, workout, status } = getWorkoutPreview(item);
+    const completed = status === 'completed';
+    const inProgress = status === 'in_progress';
     const isOverdue = Boolean(prerequisite) || selection.mode === 'overdue';
     const isToday = selection.mode === 'today' && !prerequisite;
     const heading = isOverdue ? 'Next Available Workout' : isToday ? "Today's Workout" : 'Up Next';
     const statusLabel = completed ? 'Completed' : inProgress ? 'In Progress' : isOverdue ? 'Earlier Workout Due' : 'Rest Day · Up Next';
     const workoutSearch = new URLSearchParams({ workout: workout.id }).toString();
     card = <section className="dashboard-panel dashboard-next">
-      <header><h2>{heading}</h2>{slideCount > 1 && <span className="dashboard-plan-count" aria-live="polite">{slide + 1} / {slideCount}</span>}</header>
-      {(!isToday || completed || inProgress) && <span className={`dashboard-preview-label dashboard-preview-label--${completed ? 'completed' : inProgress ? 'progress' : 'upcoming'}`}>{statusLabel}</span>}
+      <header><h2>{heading}</h2></header>
+      {hasMultipleWorkouts && (
+        <div className="dashboard-plan-picker" role="group" aria-label="Today's workout plans">
+          {selection.items.map((candidate, index) => {
+            const preview = getWorkoutPreview(candidate);
+            const label = preview.prerequisite && preview.status === 'available' ? 'Earlier workout due' : todayWorkoutLabels[preview.status];
+            return (
+              <button
+                key={candidate.plan.instanceId || candidate.plan.id}
+                type="button"
+                aria-pressed={index === selectedIndex}
+                onClick={() => setWorkoutSelection({ signature, index })}
+              >
+                <span>{candidate.plan.name}</span>
+                <small data-status={preview.status}>{label}</small>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {!hasMultipleWorkouts && (!isToday || completed || inProgress) && <span className={`dashboard-preview-label dashboard-preview-label--${completed ? 'completed' : inProgress ? 'progress' : 'upcoming'}`}>{statusLabel}</span>}
       <h3>{item.plan.name}</h3>
       <p className="dashboard-next__day">Week {workout.week} · {workout.day} · {dateLabel(workout.scheduledDate)}</p>
       {prerequisite && <p className="dashboard-next__reason">Complete this workout before the one scheduled for {item.workout.day}, {dateLabel(item.workout.scheduledDate)}.</p>}
@@ -255,11 +317,6 @@ function PlanPreview({ data, error }) {
           </li>
         ))}
       </ul>
-      {slideCount > 1 && <nav className="dashboard-plan-carousel" aria-label="Today's workout plans">
-        <button type="button" aria-label="Previous workout plan" onClick={() => setSlide((slide - 1 + slideCount) % slideCount)}><i className="fa-solid fa-chevron-left" aria-hidden="true" /></button>
-        <div aria-hidden="true">{selection.items.map(({ plan }, index) => <span className={index === slide ? 'is-active' : ''} key={plan.instanceId || plan.id} />)}</div>
-        <button type="button" aria-label="Next workout plan" onClick={() => setSlide((slide + 1) % slideCount)}><i className="fa-solid fa-chevron-right" aria-hidden="true" /></button>
-      </nav>}
     </section>;
   }
 
@@ -270,50 +327,79 @@ export default function DashboardPage() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [retrying, setRetrying] = useState(false);
+  const [recovered, setRecovered] = useState(false);
+  const retryButtonRef = useRef(null);
+  const headingRef = useRef(null);
   useEffect(() => {
     const controller = new AbortController();
     let inFlight = false;
-    const refresh = () => {
+    const refresh = (manualRetry = false) => {
       if (inFlight) return;
       inFlight = true;
-      setError('');
       getDashboard(controller.signal).then((result) => {
-        if (!controller.signal.aborted) setData(result);
+        if (controller.signal.aborted) return;
+        if (retryButtonRef.current === document.activeElement) headingRef.current?.focus();
+        setData(result);
+        setError('');
+        if (manualRetry) setRecovered(true);
       }).catch(() => {
-        if (!controller.signal.aborted) { setData(null); setError('We couldn’t load your dashboard. Please try again.'); }
-      }).finally(() => { inFlight = false; });
+        if (!controller.signal.aborted) {
+          setData(null);
+          setError('We couldn’t load your dashboard. Please try again.');
+          setRecovered(false);
+        }
+      }).finally(() => {
+        inFlight = false;
+        if (manualRetry && !controller.signal.aborted) setRetrying(false);
+      });
     };
-    refresh();
-    const refreshTimer = window.setInterval(refresh, 60000);
-    window.addEventListener('focus', refresh);
-    return () => { controller.abort(); window.clearInterval(refreshTimer); window.removeEventListener('focus', refresh); };
+    const autoRefresh = () => refresh();
+    refresh(attempt > 0);
+    const refreshTimer = window.setInterval(autoRefresh, 60000);
+    window.addEventListener('focus', autoRefresh);
+    return () => { controller.abort(); window.clearInterval(refreshTimer); window.removeEventListener('focus', autoRefresh); };
   }, [attempt]);
 
+  const selection = data ? dashboardWorkoutSelection(data.activePlans, data.today) : null;
+  const firstWorkout = selection?.mode === 'empty' && data.workoutsCompleted === 0 && !data.recentWorkouts?.length;
   const pending = error ? 'Unavailable' : 'Loading…';
   return <div className="dashboard-page">
     <Navbar activeItem="Dashboard" />
     <main className="dashboard-main">
       <section className="dashboard-welcome" aria-labelledby="dashboard-page-title">
         <div className="dashboard-welcome__content">
-          <h1 id="dashboard-page-title">Welcome Back{data?.firstName ? `, ${data.firstName}` : ''}</h1>
+          <h1 id="dashboard-page-title" ref={headingRef} tabIndex={-1}>Welcome Back{data?.firstName ? `, ${data.firstName}` : ''}</h1>
           <p className="dashboard-welcome__intro">This week’s activity and your workout schedule.</p>
         </div>
       </section>
       <div className="dashboard-layout">
-        <PlanPreview data={data} error={error} />
+        <PlanPreview selection={selection} error={error} firstWorkout={firstWorkout} />
         <div className="dashboard-primary">
           <FitnessProfileOnboardingGate />
-          {error && <div className="dashboard-error" role="alert">{error}<button onClick={() => setAttempt((value) => value + 1)}>Retry</button></div>}
+          {error && (
+            <div className="dashboard-error">
+              <span role="alert">{error}</span>
+              <button ref={retryButtonRef} type="button" aria-disabled={retrying} onClick={() => {
+                if (retrying) return;
+                setRetrying(true);
+                setAttempt((value) => value + 1);
+              }}>{retrying ? 'Retrying…' : 'Retry'}</button>
+            </div>
+          )}
+          <p className={recovered ? 'dashboard-recovered' : 'sr-only'} role="status">
+            {retrying ? 'Reloading the dashboard.' : recovered ? 'Dashboard updated.' : ''}
+          </p>
           <div className="dashboard-stats" aria-busy={!data && !error}>
             <SummaryCard title="Total Workout Time" icon="fa-clock" tone="orange" value={data ? formatNumber(data.totalSeconds / 60) : '—'} unit={data ? 'min' : ''} note={data ? 'This week · Mon–Sun' : pending} />
             <SummaryCard title="Workouts Completed" icon="fa-circle-check" tone="green" value={data ? data.workoutsCompleted : '—'} unit={data ? 'sessions' : ''} note={data ? 'Completed this week' : pending} />
-            <SummaryCard title="Current Streak" icon="fa-calendar-days" tone="blue" value={data ? data.currentStreak : '—'} unit={data ? 'days' : ''} note={data ? 'Consecutive login days' : pending} />
+            <SummaryCard title="Current Login Streak" icon="fa-calendar-days" tone="blue" value={data ? data.currentStreak : '—'} unit={data ? 'days' : ''} note={data ? 'Consecutive login days' : pending} />
             <SummaryCard title="Average Accuracy" icon="fa-bullseye" tone="purple" value={data?.averageAccuracy != null ? formatNumber(data.averageAccuracy) : '—'} unit={data?.averageAccuracy != null ? '%' : ''} note={data ? (data.averageAccuracy == null ? 'No accuracy data this week' : 'This week · Excludes plank') : pending} />
           </div>
           <div className="dashboard-analytics"><WorkoutTime data={data} /><LoginStreak data={data} error={error} /></div>
           <RecentWorkouts sessions={data?.recentWorkouts} loading={!data && !error} error={error} />
         </div>
-        <section className="dashboard-help"><div><h2>Train on your own</h2><p>Set up a single exercise outside your plan.</p><Link to="/exercises">Browse exercises <i className="fa-solid fa-arrow-right" aria-hidden="true" /></Link></div></section>
+        {!firstWorkout && <section className="dashboard-help"><div><h2>Train on your own</h2><p>Set up a single exercise outside your plan.</p><Link to="/exercises">Browse exercises <i className="fa-solid fa-arrow-right" aria-hidden="true" /></Link></div></section>}
       </div>
     </main>
   </div>;

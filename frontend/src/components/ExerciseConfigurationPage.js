@@ -59,6 +59,15 @@ function Benefits({ benefits }) {
   );
 }
 
+function ExerciseDemoButton({ onClick }) {
+  return (
+    <button className="squat-demo-button" type="button" onClick={onClick}>
+      <i className="fa-solid fa-play" aria-hidden="true" />
+      Watch Demonstration
+    </button>
+  );
+}
+
 function OverviewTab({ exercise, onWatchDemo }) {
   return (
     <div className="squat-tab-panel squat-tab-panel--overview" role="tabpanel" id={`${exercise.id}-overview-panel`} aria-labelledby={`${exercise.id}-overview-tab`}>
@@ -69,10 +78,7 @@ function OverviewTab({ exercise, onWatchDemo }) {
         <div className="squat-about">
           <h2>About this Exercise</h2>
           <p>{exercise.about}</p>
-          <button type="button" onClick={onWatchDemo}>
-            <i className="fa-solid fa-play" aria-hidden="true" />
-            Watch Demonstration
-          </button>
+          {onWatchDemo && <ExerciseDemoButton onClick={onWatchDemo} />}
         </div>
       </div>
 
@@ -106,7 +112,7 @@ function OverviewTab({ exercise, onWatchDemo }) {
 
 function MusclesTab({ exercise }) {
   return (
-    <div className="squat-tab-panel squat-tab-panel--muscles" role="tabpanel" id={`${exercise.id}-muscles-panel`} aria-labelledby={`${exercise.id}-muscles-tab`}>
+    <div className="squat-tab-panel squat-tab-panel--muscles" role="tabpanel" id={`${exercise.id}-muscles-panel`} aria-labelledby={`${exercise.id}-muscles-tab`} tabIndex={0}>
       <header className="squat-muscles-intro">
         <h2>Muscles Worked</h2>
         <p>{exercise.musclesIntro}</p>
@@ -166,6 +172,8 @@ export default function ExerciseConfigurationPage({ exercise }) {
     rest: exercise.presets[0].rest,
   });
   const controlsLocked = selectedPreset !== 'custom';
+  const demoInSetup = exercise.id === 'squat';
+  const openDemo = () => setShowDemo(true);
 
   useLayoutEffect(() => {
     if (!controlsLocked) settingsHeading.current?.focus({ preventScroll: true });
@@ -196,7 +204,7 @@ export default function ExerciseConfigurationPage({ exercise }) {
     event.preventDefault();
     const nextTab = activeTab === 'overview' ? 'muscles' : 'overview';
     setActiveTab(nextTab);
-    requestAnimationFrame(() => document.getElementById(`${exercise.id}-${nextTab}-tab`)?.focus());
+    document.getElementById(`${exercise.id}-${nextTab}-tab`)?.focus();
   };
 
   return (
@@ -219,8 +227,13 @@ export default function ExerciseConfigurationPage({ exercise }) {
               <p>{exercise.description}</p>
             </section>
 
-            <section className="squat-redesign__workout" aria-labelledby={`${exercise.id}-set-workout-title`}>
-              <h2 id={`${exercise.id}-set-workout-title`}>Set Your Workout</h2>
+            <section className={`squat-redesign__workout${demoInSetup ? ' squat-redesign__workout--with-demo' : ''}`} aria-labelledby={`${exercise.id}-set-workout-title`}>
+              {demoInSetup ? (
+                <header className="squat-redesign__workout-header">
+                  <h2 id={`${exercise.id}-set-workout-title`}>Set Your Workout</h2>
+                  <ExerciseDemoButton onClick={openDemo} />
+                </header>
+              ) : <h2 id={`${exercise.id}-set-workout-title`}>Set Your Workout</h2>}
               <div className="squat-presets" aria-label="Workout presets">
                 {exercise.presets.filter(({ id }) => id !== 'custom').map((preset) => (
                   <PresetCard key={preset.id} preset={preset} selected={selectedPreset === preset.id} onSelect={selectPreset} metric={metric} />
@@ -233,27 +246,31 @@ export default function ExerciseConfigurationPage({ exercise }) {
                 </select>
               </label>
 
-              <div className="squat-config squat-redesign__config" role="group" aria-labelledby={settingsHeadingId}>
-                <div className="squat-config__heading">
-                  <h3 id={settingsHeadingId} ref={settingsHeading} tabIndex={-1}>{controlsLocked ? 'Preset settings' : 'Custom settings'}</h3>
-                  {controlsLocked && (
-                    <button type="button" onClick={() => setSelectedPreset('custom')}>
-                      <i className="fa-solid fa-sliders" aria-hidden="true" />
-                      Customize
-                    </button>
-                  )}
+              <div className="squat-redesign__setup">
+                <div className="squat-config squat-redesign__config" role="group" aria-labelledby={settingsHeadingId}>
+                  <div className="squat-config__heading">
+                    <h3 id={settingsHeadingId} ref={settingsHeading} tabIndex={-1}>{controlsLocked ? 'Preset settings' : 'Custom settings'}</h3>
+                    {controlsLocked && (
+                      <button type="button" onClick={() => setSelectedPreset('custom')}>
+                        <i className="fa-solid fa-sliders" aria-hidden="true" />
+                        Customize
+                      </button>
+                    )}
+                  </div>
+                  <WorkoutConfigRow icon="fa-layer-group" label="Sets" description="Number of sets you want to perform." value={config.sets} min={1} max={10} step={1} onChange={updateConfig('sets')} readOnly={controlsLocked} />
+                  <WorkoutConfigRow icon={metric.icon || 'fa-rotate'} label={metric.label} description={metric.description} value={config[metric.key]} suffix={metric.suffix || ''} min={metric.min} max={metric.max} step={metric.step} onChange={updateConfig(metric.key)} readOnly={controlsLocked} />
+                  <WorkoutConfigRow icon="fa-clock" label="Rest Time" description="Rest time after each set." value={config.rest} suffix=" sec" min={15} max={180} step={15} onChange={updateConfig('rest')} readOnly={controlsLocked} />
                 </div>
-                <WorkoutConfigRow icon="fa-layer-group" label="Sets" description="Number of sets you want to perform." value={config.sets} min={1} max={10} step={1} onChange={updateConfig('sets')} readOnly={controlsLocked} />
-                <WorkoutConfigRow icon={metric.icon || 'fa-rotate'} label={metric.label} description={metric.description} value={config[metric.key]} suffix={metric.suffix || ''} min={metric.min} max={metric.max} step={metric.step} onChange={updateConfig(metric.key)} readOnly={controlsLocked} />
-                <WorkoutConfigRow icon="fa-clock" label="Rest Time" description="Rest time after each set." value={config.rest} suffix=" sec" min={15} max={180} step={15} onChange={updateConfig('rest')} readOnly={controlsLocked} />
-              </div>
 
-              <ExerciseConsideration exerciseId={exercise.id} />
-              <button className="squat-start squat-redesign__start" id={`${exercise.id}-start-workout`} type="button" onClick={startWorkout}>
-                <i className="fa-solid fa-play" aria-hidden="true" />
-                <span>Start Workout</span>
-                <i className="fa-solid fa-arrow-right" aria-hidden="true" />
-              </button>
+                <div className="squat-redesign__review">
+                  <ExerciseConsideration exerciseId={exercise.id} />
+                  <button className="squat-start squat-redesign__start" id={`${exercise.id}-start-workout`} type="button" onClick={startWorkout}>
+                    <i className="fa-solid fa-play" aria-hidden="true" />
+                    <span>Start Workout</span>
+                    <i className="fa-solid fa-arrow-right" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
             </section>
 
             <div className="squat-redesign__facts">
@@ -284,7 +301,7 @@ export default function ExerciseConfigurationPage({ exercise }) {
                   </button>
                 ))}
               </div>
-              {activeTab === 'overview' ? <OverviewTab exercise={exercise} onWatchDemo={() => setShowDemo(true)} /> : <MusclesTab exercise={exercise} />}
+              {activeTab === 'overview' ? <OverviewTab exercise={exercise} onWatchDemo={demoInSetup ? undefined : openDemo} /> : <MusclesTab exercise={exercise} />}
             </section>
 
           </aside>

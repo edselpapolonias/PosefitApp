@@ -161,15 +161,11 @@
   line-height: 1.55;
 }
 
-.fitness-onboarding__age label,
-.fitness-onboarding__age small {
-  display: block;
-}
-
 .fitness-onboarding__age label {
+  display: block;
   margin-bottom: 7px;
   color: #394457;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 650;
 }
 
@@ -179,16 +175,14 @@
   padding: 0 15px;
   color: #202737;
   font: 600 15px 'Poppins', sans-serif;
-  background: #f5f7f9;
-  border: 1px solid #dfe4ea;
+  background: #fff;
+  border: 1px solid #7b8799;
   border-radius: 10px;
-  cursor: default;
 }
 
-.fitness-onboarding__age small {
-  margin-top: 7px;
-  color: #7b8596;
-  font-size: 10px;
+.fitness-onboarding__age input:focus-visible {
+  outline: 2px solid var(--posefit-action);
+  outline-offset: 2px;
 }
 
 .fitness-onboarding__error {
@@ -212,7 +206,10 @@
 }
 
 .fitness-onboarding__actions > div {
+  margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 10px;
 }
@@ -241,22 +238,27 @@
 .fitness-onboarding__actions .is-skip {
   padding-right: 7px;
   padding-left: 7px;
-  color: #667286;
+  color: var(--posefit-secondary-text);
   background: transparent;
   border: 0;
 }
 
+.fitness-onboarding__actions .fitness-onboarding__defer {
+  flex-shrink: 0;
+  padding-inline: 0;
+  font-size: 13px;
+}
+
 .fitness-onboarding__actions .is-primary {
   color: #fff;
-  background: #ff5a0a;
-  border: 1px solid #ff5a0a;
-  box-shadow: 0 6px 14px rgba(255, 90, 10, 0.18);
+  background: var(--posefit-action);
+  border: 1px solid var(--posefit-action);
 }
 
 .fitness-onboarding__actions button:not(:disabled):hover,
 .fitness-onboarding__actions button:focus-visible {
   filter: brightness(0.96);
-  outline: 2px solid rgba(255, 90, 10, 0.2);
+  outline: 2px solid var(--posefit-action);
   outline-offset: 2px;
 }
 

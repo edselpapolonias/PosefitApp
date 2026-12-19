@@ -5,11 +5,72 @@
 .exercise-demo header { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 18px; }
 .exercise-demo button { font: inherit; cursor: pointer; }
 .exercise-demo .exercise-demo__close { display: grid; place-items: center; flex: 0 0 auto; width: 42px; height: 42px; padding: 0; color: #ff5a0a; background: #fff3ea; border: 1px solid #ffdfc9; border-radius: 50%; font-size: 21px; }
-.exercise-demo__player { position: relative; display: grid; place-items: center; overflow: hidden; background: #131720; border-radius: 12px; }
-.exercise-demo video { display: block; width: 100%; height: auto; object-fit: contain; }
-.exercise-demo__status { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 20px; color: #fff; background: #131720; text-align: center; font-size: 15px; }
-.exercise-demo button:hover { background: #ffe7d7; }
-.exercise-demo button:focus-visible { outline: 2px solid #ff5a0a; outline-offset: 3px; }
+.exercise-demo__player { position: relative; display: grid; place-items: center; aspect-ratio: var(--demo-video-ratio); overflow: hidden; background: #131720; border-radius: 12px; }
+.exercise-demo video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.exercise-demo__status {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  color: #fff;
+  background: #131720;
+  text-align: center;
+  font-size: 15px;
+}
+.exercise-demo__status p { margin: 0; }
+.exercise-demo__controls {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.exercise-demo button.exercise-demo__playback-button,
+.exercise-demo button.exercise-demo__retry {
+  min-height: 44px;
+  padding: 7px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: var(--posefit-action);
+  background: #fff;
+  border: 1px solid #dfc3b4;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.exercise-demo button.exercise-demo__playback-button { min-width: 88px; }
+.exercise-demo button.exercise-demo__playback-button:hover,
+.exercise-demo button.exercise-demo__retry:hover,
+.exercise-demo .exercise-demo__close:hover { background: #fff0e6; }
+.exercise-demo :is(button, input):focus-visible { outline: 2px solid var(--posefit-action); outline-offset: 3px; }
+.exercise-demo button.exercise-demo__retry:focus-visible { outline-color: #fff; }
+.exercise-demo__timeline {
+  min-width: min(100%, 208px);
+  flex: 1 1 208px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.exercise-demo__timeline input {
+  min-width: 0;
+  min-height: 44px;
+  flex: 1;
+  accent-color: var(--posefit-action);
+  cursor: pointer;
+}
+.exercise-demo__timeline input:disabled { cursor: default; }
+.exercise-demo__timeline span {
+  color: var(--posefit-secondary-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 @media (max-width: 560px) {
   .exercise-demo { width: min(calc(100% - 20px), calc((100dvh - 220px) * var(--demo-video-ratio, 1.777778) + 30px)); max-height: calc(100dvh - 20px); border-radius: 14px; }
   .exercise-demo__panel { padding: 14px; }

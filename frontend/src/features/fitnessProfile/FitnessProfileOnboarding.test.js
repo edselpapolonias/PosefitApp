@@ -31,31 +31,34 @@ beforeAll(() => {
 
 beforeEach(() => {
   localStorage.setItem('user', JSON.stringify({ username: 'new-user' }));
+  sessionStorage.clear();
   getFitnessProfile.mockReset();
   saveFitnessProfile.mockReset();
 });
 
-test('uses the sign-up age as read-only and skips affected areas when limitations are No', async () => {
+test('starts at fitness level and saves the sign-up age without asking for it again', async () => {
   const onComplete = jest.fn();
   saveFitnessProfile.mockResolvedValue({ ...initialData, user: { age: 21 }, shouldOnboard: false });
   render(<FitnessProfileOnboarding initialData={initialData} onComplete={onComplete} />);
 
-  const age = screen.getByLabelText('Age');
-  expect(age).toHaveValue('21');
-  expect(age).toHaveAttribute('readonly');
   expect(screen.getByRole('dialog')).toHaveAttribute('open');
-  expect(screen.getByRole('heading', { name: 'Tell Us Your Age' })).toHaveFocus();
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   expect(screen.getByRole('heading', { name: "What's Your Fitness Level?" })).toHaveFocus();
-  fireEvent.click(screen.getByRole('radio', { name: /Beginner/ }));
+  expect(screen.getByText('Step 1 of 4')).toBeInTheDocument();
+  expect(screen.queryByRole('spinbutton', { name: 'Age' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument();
+  const beginner = screen.getByRole('radio', { name: 'Beginner' });
+  expect(beginner).toHaveAttribute('type', 'radio');
+  expect(beginner.name).toBe(screen.getByRole('radio', { name: 'Intermediate' }).name);
+  fireEvent.click(beginner);
+  expect(beginner).toBeChecked();
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   fireEvent.click(screen.getByRole('radio', { name: 'Less than 6 months' }));
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   fireEvent.click(screen.getByRole('radio', { name: /General fitness \/ Full body/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   fireEvent.click(screen.getByRole('radio', { name: 'No' }));
-  expect(screen.getByText('Step 5 of 5')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getByText('Step 4 of 4')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Complete Setup' }));
 
   await waitFor(() => expect(saveFitnessProfile).toHaveBeenCalledWith({
     age: 21,
@@ -66,6 +69,38 @@ test('uses the sign-up age as read-only and skips affected areas when limitation
     affectedAreas: [],
   }));
   expect(onComplete).toHaveBeenCalled();
+});
+
+test('resumes an older draft deferred at the read-only age step on the first editable question', () => {
+  render(<FitnessProfileOnboarding initialData={initialData} draft={{ step: 0, answers: {} }} onComplete={jest.fn()} />);
+
+  expect(screen.getByRole('heading', { name: "What's Your Fitness Level?" })).toHaveFocus();
+  expect(screen.getByText('Step 1 of 4')).toBeInTheDocument();
+});
+
+test('requires an editable age when it is missing and preserves it when deferring', () => {
+  const missingAge = { ...initialData, user: { age: null } };
+  const onDefer = jest.fn();
+  const setup = render(<FitnessProfileOnboarding initialData={missingAge} onComplete={jest.fn()} onDefer={onDefer} />);
+
+  const age = screen.getByRole('spinbutton', { name: 'Age' });
+  const next = screen.getByRole('button', { name: 'Next' });
+  expect(age).toHaveValue(null);
+  expect(screen.getByText('Step 1 of 5')).toBeInTheDocument();
+  expect(next).toBeDisabled();
+  fireEvent.change(age, { target: { value: '121' } });
+  expect(next).toBeDisabled();
+  fireEvent.change(age, { target: { value: '27' } });
+  fireEvent.click(next);
+  expect(screen.getByText('Step 2 of 5')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Finish later' }));
+  const [draft] = onDefer.mock.calls[0];
+  setup.unmount();
+
+  render(<FitnessProfileOnboarding initialData={missingAge} draft={draft} onComplete={jest.fn()} />);
+  expect(screen.getByRole('heading', { name: "What's Your Fitness Level?" })).toHaveFocus();
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(screen.getByRole('spinbutton', { name: 'Age' })).toHaveValue(27);
 });
 
 test('returns focus to the previously focused element when onboarding closes', () => {
@@ -82,11 +117,10 @@ test('returns focus to the previously focused element when onboarding closes', (
   expect(dashboardAction).toHaveFocus();
 });
 
-test('shows the optional sixth step for Yes and allows the disclosure to be skipped', async () => {
+test('shows an optional fifth step for Yes and allows the disclosure to be skipped', async () => {
   saveFitnessProfile.mockResolvedValue({ ...initialData, shouldOnboard: false });
   render(<FitnessProfileOnboarding initialData={initialData} onComplete={jest.fn()} />);
 
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   fireEvent.click(screen.getByRole('radio', { name: /Intermediate/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   fireEvent.click(screen.getByRole('radio', { name: '1-2 years' }));
@@ -94,9 +128,10 @@ test('shows the optional sixth step for Yes and allows the disclosure to be skip
   fireEvent.click(screen.getByRole('radio', { name: /Lower body \/ Legs and glutes/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   fireEvent.click(screen.getByRole('radio', { name: 'Yes' }));
-  expect(screen.getByText('Step 5 of 6')).toBeInTheDocument();
+  expect(screen.getByText('Step 4 of 5')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   expect(screen.getByRole('heading', { name: 'Which Areas Are Affected?' })).toBeInTheDocument();
+  expect(screen.getByText('Step 5 of 5')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Skip this question' }));
 
   await waitFor(() => expect(saveFitnessProfile).toHaveBeenCalledWith(expect.objectContaining({
@@ -109,7 +144,6 @@ test('shows the optional sixth step for Yes and allows the disclosure to be skip
 test('requires a workout focus before advancing to physical limitations', () => {
   render(<FitnessProfileOnboarding initialData={initialData} onComplete={jest.fn()} />);
 
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   fireEvent.click(screen.getByRole('radio', { name: /Beginner/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   fireEvent.click(screen.getByRole('radio', { name: 'Less than 6 months' }));
@@ -123,7 +157,6 @@ test('allows no preference while still completing the required workout-focus ste
   saveFitnessProfile.mockResolvedValue({ ...initialData, shouldOnboard: false });
   render(<FitnessProfileOnboarding initialData={initialData} onComplete={jest.fn()} />);
 
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   fireEvent.click(screen.getByRole('radio', { name: /Beginner/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   fireEvent.click(screen.getByRole('radio', { name: 'Less than 6 months' }));
@@ -131,11 +164,71 @@ test('allows no preference while still completing the required workout-focus ste
   fireEvent.click(screen.getByRole('radio', { name: /No preference \/ Prefer not to say/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   fireEvent.click(screen.getByRole('radio', { name: 'No' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Complete Setup' }));
 
   await waitFor(() => expect(saveFitnessProfile).toHaveBeenCalledWith(expect.objectContaining({
     workoutFocus: 'prefer_not_to_say',
   })));
+});
+
+test('keeps answers after a failed save and resumes a deferred draft from the same step', async () => {
+  const answeredProfile = {
+    ...initialData,
+    profile: {
+      fitnessLevel: 'beginner',
+      exerciseExperience: 'less_than_6_months',
+      workoutFocus: 'lower_body',
+      physicalLimitations: 'no',
+      affectedAreas: [],
+    },
+  };
+  getFitnessProfile.mockResolvedValue(answeredProfile);
+  saveFitnessProfile.mockRejectedValueOnce(new Error('Service unavailable'))
+    .mockResolvedValueOnce({ ...answeredProfile, shouldOnboard: false });
+
+  const dashboard = render(<FitnessProfileOnboardingGate />);
+  await screen.findByRole('dialog');
+  for (let step = 0; step < 3; step += 1) {
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Complete Setup' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Please try again');
+  expect(screen.getByRole('button', { name: 'Retry save' })).toBeEnabled();
+  expect(screen.getByRole('radio', { name: 'No' })).toBeChecked();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Finish later' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Resume setup' })).toHaveFocus();
+  dashboard.unmount();
+
+  render(<FitnessProfileOnboardingGate />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Resume setup' }));
+  expect(screen.getByRole('heading', { name: 'Do You Have Any Physical Limitations?' })).toHaveFocus();
+  expect(screen.getByRole('radio', { name: 'No' })).toBeChecked();
+  fireEvent.click(screen.getByRole('button', { name: 'Complete Setup' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(saveFitnessProfile).toHaveBeenCalledTimes(2);
+  expect(saveFitnessProfile.mock.calls[1]).toEqual(saveFitnessProfile.mock.calls[0]);
+  expect(sessionStorage.getItem('posefit-fitness-setup-draft')).toBeNull();
+});
+
+test('restores the active question and the selected answer after reloading mid-setup', async () => {
+  getFitnessProfile.mockResolvedValue(initialData);
+  const firstSession = render(<FitnessProfileOnboardingGate />);
+  fireEvent.click(await screen.findByRole('radio', { name: /Beginner/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Less than 6 months' }));
+  firstSession.unmount();
+
+  render(<FitnessProfileOnboardingGate />);
+  const experience = await screen.findByRole('radio', { name: 'Less than 6 months' });
+  expect(experience).toBeChecked();
+  expect(screen.getByText('Step 2 of 4')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Resume setup' })).not.toBeInTheDocument();
+  expect(saveFitnessProfile).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(screen.getByRole('radio', { name: /Beginner/ })).toBeChecked();
 });
 
 test('retries temporary profile-status failures before showing onboarding', async () => {
@@ -159,7 +252,7 @@ test('retries temporary profile-status failures before showing onboarding', asyn
   });
 
   expect(getFitnessProfile).toHaveBeenCalledTimes(3);
-  expect(screen.getByRole('heading', { name: 'Tell Us Your Age' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: "What's Your Fitness Level?" })).toBeInTheDocument();
   jest.useRealTimers();
 });
 

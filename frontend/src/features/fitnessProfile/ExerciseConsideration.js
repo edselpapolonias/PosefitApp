@@ -38,11 +38,6 @@ export default function ExerciseConsideration({ exerciseId }) {
         {consideration.items.map((item) => (
           <div className="exercise-consideration__item" key={item.area}>
             <strong>{item.label}</strong>
-            <p>
-              {item.area === 'other'
-                ? 'You indicated another physical limitation without identifying a body area.'
-                : `You indicated a physical limitation involving your ${item.area}.`}
-            </p>
             <p>{item.message}</p>
           </div>
         ))}

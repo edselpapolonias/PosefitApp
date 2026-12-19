@@ -76,27 +76,35 @@ describe('Workout Plans page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Intermediate' }));
     expect(screen.getAllByRole('article')).toHaveLength(2);
     expect(screen.queryByRole('heading', { name: 'Beginner Full Body' })).not.toBeInTheDocument();
+    const disclosure = screen.getByText('Why Lower Body Focus was suggested').closest('details');
+    const catalog = screen.getByRole('region', { name: 'Workout plans' });
+    expect(disclosure).not.toHaveAttribute('open');
+    expect(catalog.compareDocumentPosition(disclosure) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(catalog).getByText('Recommended for you')).toBeInTheDocument();
     fireEvent.change(screen.getByRole('combobox', { name: 'Sort by' }), { target: { value: 'duration' } });
-    fireEvent.click(screen.getAllByRole('button', { name: 'View Plan Details' })[0]);
+    fireEvent.click(within(screen.getAllByRole('article')[0]).getByRole('button', { name: 'View plan details for Core & Upper Body' }));
     expect(mockNavigate).toHaveBeenCalledWith('/workout-plans/core-upper-body?level=intermediate&sort=duration');
 
     expect(screen.queryByRole('button', { name: 'Advanced' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Beginner' }));
     expect(screen.getAllByRole('article')).toHaveLength(1);
     expect(screen.getByRole('heading', { name: 'Beginner Full Body' })).toBeInTheDocument();
+    expect(screen.queryByText('Why Lower Body Focus was suggested')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Suggested plan — Lower Body Focus' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'All Plans' }));
     expect(screen.getAllByRole('article')).toHaveLength(3);
+    expect(screen.getByRole('heading', { name: 'Suggested plan — Lower Body Focus' })).toBeInTheDocument();
   });
 
   test('preserves each plan-details route', async () => {
     render(<WorkoutPlansPage />);
     await screen.findByRole('heading', { name: 'Suggested plan — Lower Body Focus' });
 
-    const buttons = screen.getAllByRole('button', { name: 'View Plan Details' });
-    fireEvent.click(buttons[0]);
-    fireEvent.click(buttons[1]);
-    fireEvent.click(buttons[2]);
+    const catalog = screen.getByRole('region', { name: 'Workout plans' });
+    fireEvent.click(within(catalog).getByRole('button', { name: 'View plan details for Lower Body Focus' }));
+    fireEvent.click(within(catalog).getByRole('button', { name: 'View plan details for Beginner Full Body' }));
+    fireEvent.click(within(catalog).getByRole('button', { name: 'View plan details for Core & Upper Body' }));
 
     expect(mockNavigate.mock.calls.map(([route]) => route)).toEqual([
       '/workout-plans/lower-body-focus',
@@ -116,11 +124,32 @@ describe('Workout Plans page', () => {
     const plans = screen.getByRole('region', { name: 'Workout plans' });
     expect(await within(plans).findAllByText('Active plan')).toHaveLength(2);
     const coreCard = within(plans).getByRole('heading', { name: 'Core & Upper Body' }).closest('article');
-    expect(within(coreCard).getByRole('button', { name: 'View Plan Details' })).toBeInTheDocument();
+    expect(within(coreCard).getByRole('button', { name: 'View plan details for Core & Upper Body' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'View active plan for suggested plan Lower Body Focus' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Beginner', exact: true }));
-    fireEvent.click(within(plans).getByRole('button', { name: 'View active plan' }));
+    fireEvent.click(within(plans).getByRole('button', { name: 'View active plan for Beginner Full Body' }));
     expect(mockNavigate).toHaveBeenCalledWith('/workout-plans/beginner-full-body?level=beginner');
+  });
+
+  test('shows that active status is unavailable and recovers without blocking the catalog', async () => {
+    fetchActiveWorkoutPlans.mockRejectedValueOnce(new Error('Service unavailable'))
+      .mockResolvedValueOnce([{ id: 'beginner-full-body', status: 'active' }]);
+    render(<WorkoutPlansPage />);
+
+    const catalog = screen.getByRole('region', { name: 'Workout plans' });
+    const retry = await screen.findByRole('button', { name: 'Retry active plan status' });
+    expect(screen.getByRole('status')).toHaveTextContent('Active plan status unavailable');
+    expect(within(catalog).getByRole('button', { name: 'View plan details for Beginner Full Body' })).toBeEnabled();
+    retry.focus();
+    fireEvent.click(retry);
+    expect(retry).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(retry);
+
+    expect(await within(catalog).findByRole('button', { name: 'View active plan for Beginner Full Body' })).toBeEnabled();
+    expect(catalog).toHaveFocus();
+    expect(fetchActiveWorkoutPlans).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(/Active plan status unavailable/)).not.toBeInTheDocument();
   });
 
   test('invites older profiles with no workout focus to complete their profile', async () => {

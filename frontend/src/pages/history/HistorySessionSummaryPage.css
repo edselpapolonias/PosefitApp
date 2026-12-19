@@ -481,6 +481,13 @@
 .history-breakdown-card th:nth-child(3) { width: 19%; }
 .history-breakdown-card th:nth-child(4) { width: 26%; }
 
+.history-breakdown-card .history-breakdown-with-invalid :is(th, td) { padding-inline: 10px; }
+.history-breakdown-with-invalid th:nth-child(1) { width: 11%; }
+.history-breakdown-with-invalid th:nth-child(2) { width: 28%; }
+.history-breakdown-with-invalid th:nth-child(3) { width: 19%; }
+.history-breakdown-with-invalid th:nth-child(4) { width: 19%; }
+.history-breakdown-with-invalid th:nth-child(5) { width: 23%; }
+
 .history-breakdown-card tbody tr:last-child td {
   border-bottom: 0;
 }
@@ -556,8 +563,7 @@
   justify-content: flex-end;
 }
 
-.history-session-actions a,
-.history-session-state a {
+.history-session-actions a {
   min-width: 150px;
   min-height: 40px;
   padding: 9px 18px;
@@ -572,8 +578,7 @@
   text-decoration: none;
 }
 
-.history-session-actions a:hover,
-.history-session-state a:hover {
+.history-session-actions a:hover {
   background: #e95008;
 }
 
@@ -593,13 +598,59 @@
 .history-session-state h1 {
   margin: 17px 0 7px;
   color: #202a39;
-  font-size: 21px;
+  font-size: 24px;
+  font-weight: 700;
 }
 
 .history-session-state p {
   margin: 0 0 20px;
-  font-size: 11px;
+  color: var(--posefit-secondary-text);
+  font-size: 14px;
   line-height: 1.6;
+}
+
+.history-session-state__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.history-session-state__actions > :is(a, button) {
+  min-height: 44px;
+  padding: 8px 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--posefit-action);
+  background: #fff;
+  border: 1px solid #d9dfe7;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.history-session-state__actions a:hover {
+  background: #fff4ed;
+}
+
+.history-session-state__actions button {
+  color: #fff;
+  background: var(--posefit-action);
+  border-color: var(--posefit-action);
+  cursor: pointer;
+}
+
+.history-session-state__actions button:hover {
+  background: var(--posefit-action-hover);
+  border-color: var(--posefit-action-hover);
+}
+
+.history-session-state__actions > :is(a, button):focus-visible {
+  outline: 2px solid var(--posefit-action);
+  outline-offset: 2px;
 }
 
 .history-session-state__icon {

@@ -29,6 +29,12 @@ import ExerciseReadinessButton, { describeExerciseStartError } from '../../../co
 import WorkoutExitGuard from '../../../components/WorkoutExitGuard';
 import { sendPoseFrameSafely } from '../../../utils/poseFrame';
 
+const formTextColors = {
+    good: '#17603b',
+    adjust: '#754708',
+    bad: '#a32932',
+};
+
 function readStoredWorkoutConfig() {
     try {
         return JSON.parse(sessionStorage.getItem('posefitSquatWorkoutConfig')) || {};
@@ -751,7 +757,7 @@ export default function SquatCameraPage() {
     const displayedTotalSets = workoutContext?.totalSets || totalSets;
     const backPath = workoutContext?.detailsRoute || '/exercises/squat';
     return (
-        <div className="camera-session">
+        <div className="camera-session camera-session--squat">
             {isStarted && <WorkoutExitGuard hasProgress={hasProgress} onSave={workoutComplete ? () => finishSession('completed') : stopSession} />}
             <header className="camera-session__header">
                 <button
@@ -831,7 +837,7 @@ export default function SquatCameraPage() {
                     </div>
                     <div className="camera-session__metric" style={styles.panelCard}>
                         <p style={styles.panelLabel}>STATUS</p>
-                        <p style={{ ...styles.statusValue, color: isStarted ? currentColor.hex : '#94a3b8' }}>
+                        <p style={{ ...styles.statusValue, color: isStarted && !isResting ? formTextColors[sqClassification] : 'var(--posefit-secondary-text)' }}>
                             {isStarted ? (isResting ? 'RESTING' : currentColor.label) : '—'}
                         </p>
                     </div>
@@ -950,7 +956,7 @@ export default function SquatCameraPage() {
                                 <span style={{ ...styles.feedbackIcon, color: currentColor.hex }}>
                                     {sqClassification === 'good' ? '✓' : sqClassification === 'adjust' ? '▲' : '✗'}
                                 </span>
-                                <p style={{ ...styles.feedbackTitle, color: currentColor.hex }}>
+                                <p style={{ ...styles.feedbackTitle, color: formTextColors[sqClassification] }}>
                                     {feedback}
                                 </p>
                                 <p style={styles.feedbackDetail}>
@@ -968,22 +974,22 @@ export default function SquatCameraPage() {
                             (isBilateralMode || activeSide === 'left') && {
                                 label: 'Left knee',
                                 value: isStarted ? `${leftAngle}°` : '—',
-                                color: isStarted ? CLASS_COLORS[classifyKneeAngle(leftAngle)].hex : '#94a3b8',
+                                color: isStarted ? formTextColors[classifyKneeAngle(leftAngle)] : 'var(--posefit-secondary-text)',
                             },
                             (isBilateralMode || activeSide === 'right') && {
                                 label: 'Right knee',
                                 value: isStarted ? `${rightAngle}°` : '—',
-                                color: isStarted ? CLASS_COLORS[classifyKneeAngle(rightAngle)].hex : '#94a3b8',
+                                color: isStarted ? formTextColors[classifyKneeAngle(rightAngle)] : 'var(--posefit-secondary-text)',
                             },
                             {
                                 label: 'Target',
                                 value: '80°–100°',
-                                color: '#22c55e',
+                                color: formTextColors.good,
                             },
                             {
                                 label: 'Phase',
                                 value: phase,
-                                color: '#a78bfa',
+                                color: '#613ca0',
                             },
                         ].filter(Boolean).map((item, i) => (
                             <div key={i} style={styles.angleRow}>
@@ -1030,12 +1036,12 @@ export default function SquatCameraPage() {
 const styles = {
     cameraWrapper: { display: 'grid', gridTemplateColumns: 'minmax(180px, 0.95fr) minmax(0, 3.2fr) minmax(220px, 1.05fr)', gap: '16px', padding: '14px 18px', alignItems: 'stretch', flex: 1, minHeight: 0, overflow: 'hidden' },
 
-    leftPanel: { display: 'flex', flexDirection: 'column', gap: '10px', width: 'auto', minWidth: 0, height: '100%', overflow: 'hidden' },
+    leftPanel: { display: 'flex', flexDirection: 'column', gap: '10px', width: 'auto', minWidth: 0, height: '100%', overflowY: 'auto' },
     panelCard: { background: '#FFFFFF', borderRadius: '16px', padding: '12px', border: '1px solid #E6E8E6', textAlign: 'center' },
-    panelLabel: { color: '#999', fontSize: '10px', letterSpacing: '1px', textTransform: 'uppercase', margin: '0 0 4px', fontWeight: 700 },
-    panelBigValue: { color: '#F15025', fontSize: '1.7rem', fontWeight: 800, margin: 0 },
-    panelSmallValue: { color: '#666', fontSize: '11px', fontWeight: 600, margin: '3px 0 0' },
-    statusValue: { fontSize: '12px', fontWeight: 700, margin: 0, lineHeight: 1.25 },
+    panelLabel: { color: 'var(--posefit-secondary-text)', fontSize: '14px', letterSpacing: '.04em', textTransform: 'uppercase', margin: '0 0 4px', fontWeight: 700 },
+    panelBigValue: { color: 'var(--posefit-action)', fontSize: '1.9rem', fontWeight: 800, fontVariantNumeric: 'tabular-nums', margin: 0 },
+    panelSmallValue: { color: 'var(--posefit-secondary-text)', fontSize: '13px', fontWeight: 600, margin: '3px 0 0' },
+    statusValue: { fontSize: '15px', fontWeight: 700, margin: 0, lineHeight: 1.25 },
     phaseValue: { color: '#F15025', fontSize: '11px', fontWeight: 700, margin: 0 },
 
     cameraBox: { flex: 1, position: 'relative', borderRadius: '16px', overflow: 'hidden', background: '#000', minHeight: 0, height: '100%', border: '1px solid #E6E8E6' },
@@ -1055,24 +1061,24 @@ const styles = {
     cameraError: { color: '#ef4444', fontSize: '13px', marginBottom: '16px' },
     startBtn: { width: '100%', padding: '16px 24px', background: '#F15025', color: '#FFFFFF', fontWeight: 700, fontSize: '15px', border: 'none', borderRadius: '999px', cursor: 'pointer', boxShadow: '0 4px 16px rgba(241,80,37,0.25)', fontFamily: 'inherit', letterSpacing: '0.3px', transition: 'background 0.2s' },
 
-    rightPanel: { display: 'flex', flexDirection: 'column', gap: '10px', width: 'auto', minWidth: 0, height: '100%', overflow: 'hidden' },
+    rightPanel: { display: 'flex', flexDirection: 'column', gap: '10px', width: 'auto', minWidth: 0, height: '100%', overflowY: 'auto' },
     warningsPanel: { background: '#FFFFFF', borderRadius: '16px', padding: '12px', border: '1px solid #E6E8E6' },
     feedbackBox: { display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '12px 10px 10px', border: '2px solid', borderRadius: '10px', marginTop: '8px', gap: '4px' },
     feedbackIcon: { fontSize: '1.7rem', lineHeight: 1 },
-    feedbackTitle: { fontSize: '14px', fontWeight: 800, margin: 0, textAlign: 'center', letterSpacing: '0.3px' },
-    feedbackDetail: { color: '#666', fontSize: '11px', lineHeight: 1.4, textAlign: 'center', margin: 0 },
-    inactiveText: { color: '#999', fontSize: '11px', fontStyle: 'italic', marginTop: '8px' },
+    feedbackTitle: { fontSize: '17px', fontWeight: 800, margin: 0, textAlign: 'center', lineHeight: 1.3 },
+    feedbackDetail: { color: 'var(--posefit-secondary-text)', fontSize: '14px', lineHeight: 1.4, textAlign: 'center', margin: 0 },
+    inactiveText: { color: 'var(--posefit-secondary-text)', fontSize: '13px', margin: '8px 0 0' },
 
     anglesPanel: { background: '#FFFFFF', borderRadius: '16px', padding: '12px', border: '1px solid #E6E8E6' },
-    angleRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' },
-    angleLabel: { color: '#666', fontSize: '11px' },
-    angleValue: { fontSize: '12px', fontWeight: 700 },
+    angleRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px', marginBottom: '6px' },
+    angleLabel: { color: 'var(--posefit-secondary-text)', fontSize: '13px' },
+    angleValue: { fontSize: '16px', fontWeight: 700, fontVariantNumeric: 'tabular-nums', textAlign: 'right' },
 
     classLegend: { background: '#FFFFFF', borderRadius: '16px', padding: '12px', border: '1px solid #E6E8E6' },
     classRow: { display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' },
     classDot: { width: '8px', height: '8px', borderRadius: '50%', flexShrink: 0 },
-    classLabel: { color: '#222', fontSize: '10px', fontWeight: 600, minWidth: '40px' },
-    classRange: { color: '#888', fontSize: '10px' },
+    classLabel: { color: '#222', fontSize: '13px', fontWeight: 600, minWidth: '44px' },
+    classRange: { color: 'var(--posefit-secondary-text)', fontSize: '13px', fontVariantNumeric: 'tabular-nums' },
 
 };
 

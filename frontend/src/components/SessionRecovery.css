@@ -1,0 +1,49 @@
+.session-expired {
+  min-height: 100vh;
+  padding: 32px 24px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  color: #172033;
+  background: #fffaf6;
+  font-family: 'Poppins', 'Segoe UI', sans-serif;
+  text-align: center;
+}
+
+.session-expired h1 {
+  margin: 0;
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.session-expired p {
+  margin: 0;
+  color: var(--posefit-secondary-text);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.session-expired a {
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 8px 18px;
+  display: inline-flex;
+  align-items: center;
+  color: #fff;
+  background: var(--posefit-action);
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.session-expired a:hover {
+  background: var(--posefit-action-hover);
+}
+
+.session-expired a:focus-visible {
+  outline: 2px solid var(--posefit-action);
+  outline-offset: 3px;
+}

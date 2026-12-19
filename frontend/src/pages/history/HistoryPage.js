@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import Navbar from '../../components/Navbar';
+import useRequestRetry from '../../hooks/useRequestRetry';
 import {
   getExerciseHistory,
   getExerciseHistoryOverview,
@@ -286,11 +287,13 @@ function PlanHistoryCard({ plan }) {
   );
 }
 
-function ByPlanHistory({ plans = [], loading }) {
+function ByPlanHistory({ plans = [], loading, unavailable }) {
   return (
     <section className="history-plan-list" aria-busy={loading}>
       <header><div><h2>Workout Plan History</h2><p>Progress from plans you have started</p></div></header>
-      {loading ? <div className="history-loading"><span /><p>Loading workout plan historyâ€¦</p></div> : plans.length ? (
+      {loading ? <div className="history-loading"><span /><p>Loading workout plan history…</p></div> : unavailable ? (
+        <p className="history-panel-status">Workout plan history unavailable.</p>
+      ) : plans.length ? (
         <div className="history-plan-grid">{plans.map((plan) => <PlanHistoryCard key={plan.instanceId} plan={plan} />)}</div>
       ) : (
         <div className="history-empty">
@@ -323,6 +326,15 @@ function formatTrendDate(value) {
   return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(date);
 }
 
+function HistoryChartValues({ label, children }) {
+  return (
+    <details className="history-chart-values">
+      <summary>View {label} values</summary>
+      {children}
+    </details>
+  );
+}
+
 function ExerciseAccuracyTrend({ points = [] }) {
   const plot = points.map((point, index) => ({
     ...point,
@@ -341,9 +353,31 @@ function ExerciseAccuracyTrend({ points = [] }) {
         <polyline className="history-exercise-trend__line" points={linePoints} />
         {plot.map((point) => <g key={`${point.completedAt}-${point.accuracy}`}><circle cx={point.x} cy={point.y} r="4" /><text className="history-exercise-trend__date" x={point.x} y="200" textAnchor="middle">{formatTrendDate(point.completedAt)}</text></g>)}
       </svg> : <div className="history-exercise-panel__empty"><i className="fa-solid fa-chart-line" /><span>Complete a scored session to start your trend.</span></div>}
+      {plot.length > 0 && (
+        <HistoryChartValues label="form accuracy">
+          <table>
+            <caption>Form accuracy by session</caption>
+            <thead><tr><th scope="col">Date and time</th><th scope="col">Form accuracy</th></tr></thead>
+            <tbody>
+              {plot.map(({ completedAt, accuracy }, index) => {
+                const { date, time } = formatCompletedAt(completedAt);
+                return (
+                  <tr key={`${completedAt}-${index}`}>
+                    <th scope="row"><time dateTime={completedAt}>{date}{time ? ` · ${time}` : ''}</time></th>
+                    <td>{accuracy}%</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </HistoryChartValues>
+      )}
     </section>
   );
 }
+
+const frequencyWeekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const frequencyMonthFormatter = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 function ExerciseFrequency({ rows = [] }) {
   const maximum = Math.max(0, ...rows.flatMap((row) => row.days));
@@ -351,11 +385,37 @@ function ExerciseFrequency({ rows = [] }) {
   return (
     <section className="history-exercise-panel history-exercise-frequency">
       <header><h3>Workout Frequency</h3></header>
-      <div className="history-frequency-grid">
-        <span />{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => <strong key={day}>{day}</strong>)}
-        {rows.map((row) => <React.Fragment key={row.key}><b>{row.label}</b>{row.days.map((count, index) => <i key={`${row.key}-${index}`} className={`history-frequency-dot history-frequency-dot--${level(count)}`} title={`${row.label} ${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][index]}: ${count} sessions`} />)}</React.Fragment>)}
-      </div>
-      <footer><span>Less Activity</span>{[0, 1, 2, 3, 4].map((item) => <i key={item} className={`history-frequency-dot history-frequency-dot--${item}`} />)}<span>More Activity</span></footer>
+      {rows.length ? (
+        <>
+          <div className="history-frequency-grid" aria-hidden="true">
+            <span />{frequencyWeekdays.map((day) => <strong key={day}>{day.slice(0, 3)}</strong>)}
+            {rows.map((row) => <React.Fragment key={row.key}><b>{row.label}</b>{row.days.map((count, index) => <i key={`${row.key}-${index}`} className={`history-frequency-dot history-frequency-dot--${level(count)}`} title={`${row.label} ${frequencyWeekdays[index]}: ${count} sessions`} />)}</React.Fragment>)}
+          </div>
+          <footer aria-hidden="true"><span>Less Activity</span>{[0, 1, 2, 3, 4].map((item) => <i key={item} className={`history-frequency-dot history-frequency-dot--${item}`} />)}<span>More Activity</span></footer>
+          <HistoryChartValues label="workout frequency">
+            <table className="history-chart-values__frequency">
+              <caption>Completed sessions by month and weekday</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Month</th>
+                  {frequencyWeekdays.map((day) => <th key={day} scope="col" aria-label={day}>{day.slice(0, 3)}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => {
+                  const month = new Date(`${row.key}-01T00:00:00Z`);
+                  return (
+                    <tr key={row.key}>
+                      <th scope="row">{Number.isNaN(month.getTime()) ? row.label : frequencyMonthFormatter.format(month)}</th>
+                      {frequencyWeekdays.map((day, index) => <td key={day}>{row.days[index] ?? '—'}</td>)}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </HistoryChartValues>
+        </>
+      ) : <div className="history-exercise-panel__empty">No workout frequency data available.</div>}
     </section>
   );
 }
@@ -376,9 +436,7 @@ function ExercisePersonalBests({ data }) {
   );
 }
 
-function ExerciseHistoryWorkspace({ exercises, data, selectedExercise, onSelect, page, onPageChange, loading, error, onRetry, searching, onClearSearch }) {
-  if (error) return <section className="history-exercise-workspace"><div className="history-exercise-error" role="alert"><i className="fa-solid fa-triangle-exclamation" /><p>{error}</p><button type="button" onClick={onRetry}>Retry</button></div></section>;
-  if (loading || !data) return <section className="history-exercise-workspace"><div className="history-loading"><span /><p>Loading exercise history…</p></div></section>;
+function ExerciseHistoryDetail({ data, exercises, searching, page, onPageChange }) {
   const isPlank = data.exercise === 'plank';
   const stats = [
     { icon: 'fa-calendar-check', label: 'Completed Sessions', value: data.stats.totalSessions },
@@ -389,58 +447,119 @@ function ExerciseHistoryWorkspace({ exercises, data, selectedExercise, onSelect,
   const change = data.analytics?.accuracyChange;
   const showingPrevious = searching && !exercises.some(({ exercise }) => exercise === data.exercise);
   return (
-    <section className="history-exercise-workspace" aria-busy={loading}>
+    <section className="history-exercise-dashboard" aria-labelledby="history-exercise-detail-title">
+      {showingPrevious && <p className="history-exercise-search-context">Showing {data.name} history. Search filters the exercise list only.</p>}
+      <header className="history-exercise-profile">
+        <span><img src={exerciseIcons[data.exercise]} alt="" /></span>
+        <div><h2 id="history-exercise-detail-title">{data.name}</h2><strong>{data.stats.totalSessions} completed {data.stats.totalSessions === 1 ? 'session' : 'sessions'}</strong><p>Track your {data.name.toLowerCase()} performance, form accuracy, and {isPlank ? 'hold time' : 'total reps'} over time.</p></div>
+      </header>
+
+      <div className="history-exercise-metrics">{stats.map((stat) => <article key={stat.label}><span><i className={`fa-solid ${stat.icon}`} aria-hidden="true" /></span><div><p>{stat.label}</p><strong>{stat.value}</strong></div></article>)}</div>
+
+      <div className="history-exercise-analytics">
+        <ExerciseAccuracyTrend points={data.analytics?.accuracyTrend} />
+        <ExerciseFrequency rows={data.analytics?.workoutFrequency} />
+        <section className="history-exercise-panel history-exercise-recent">
+          <header><h3>Recent {data.name} Sessions</h3><span>{data.sessions.totalItems} total</span></header>
+          <div className="history-table-wrap">
+            <table role="table" aria-label={`Recent ${data.name} sessions`}>
+              {/* eslint-disable jsx-a11y/no-redundant-roles -- Keep table semantics when CSS changes the row group display on phones. */}
+              <thead role="rowgroup"><tr role="row">{['Date & Time', 'Sets × Target', 'Duration', 'Form Accuracy', 'Result', 'Action'].map((label) => <th key={label} scope="col" role="columnheader">{label}</th>)}</tr></thead>
+              <tbody role="rowgroup">{data.sessions.items.map((session) => <ExerciseSessionRow key={session.id} session={session} exercise={data} page={page} />)}</tbody>
+              {/* eslint-enable jsx-a11y/no-redundant-roles */}
+            </table>
+            {!data.sessions.items.length && <div className="history-exercise-panel__empty"><i className="fa-solid fa-dumbbell" /><span>Complete a {data.name} workout and it will appear here.</span></div>}
+          </div>
+          <Pagination current={data.sessions.page} total={data.sessions.totalPages} onChange={onPageChange} />
+        </section>
+        <div className="history-exercise-insights">
+          <ExercisePersonalBests data={data} />
+          {change != null && (
+            <section className="history-exercise-change history-exercise-panel">
+              <h3>Form accuracy change</h3>
+              <p>{change === 0
+                ? 'Your latest form score matches your first recorded score.'
+                : `Your latest form score is ${Math.abs(change)} percentage ${Math.abs(change) === 1 ? 'point' : 'points'} ${change > 0 ? 'above' : 'below'} your first recorded score.`}
+              </p>
+            </section>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function ExerciseHistoryWorkspace({
+  exercises, overviewStatus, overviewRetry, exerciseListHeadingRef, request, selectedExercise, selectedExerciseName,
+  onSelect, page, onPageChange, detailRetry, detailRef, searching, onClearSearch,
+}) {
+  const overviewRetrying = overviewRetry.status === 'retrying';
+  const detailRetrying = detailRetry.status === 'retrying';
+  const loading = !request && !detailRetrying;
+  const status = detailRetrying ? 'Reloading exercise history.' : loading
+    ? `Loading ${selectedExerciseName || 'exercise'} history…`
+    : request?.data ? `${request.data.name} history loaded.` : '';
+  return (
+    <section className="history-exercise-workspace">
       <aside className="history-exercise-nav" aria-labelledby="history-exercise-list-title">
-        <h2 id="history-exercise-list-title">Exercises</h2>
+        <h2 id="history-exercise-list-title" ref={exerciseListHeadingRef} tabIndex={-1}>Exercises</h2>
+        <p className="sr-only" role="status">
+          {overviewRetrying ? 'Reloading the exercise list.' : overviewRetry.status === 'recovered' ? 'Exercise list updated.' : ''}
+        </p>
         {exercises.length ? (
-          <div>{exercises.map((exercise) => <button key={exercise.exercise} type="button" className={selectedExercise === exercise.exercise ? 'is-active' : ''} aria-pressed={selectedExercise === exercise.exercise} onClick={() => onSelect(exercise.exercise)}><span><img src={exerciseIcons[exercise.exercise]} alt="" /></span><p><strong>{exercise.name}</strong><small>{exercise.sessions} {exercise.sessions === 1 ? 'session' : 'sessions'}</small></p><i className="fa-solid fa-chevron-right" aria-hidden="true" /></button>)}</div>
+          <div>
+            {exercises.map((exercise) => (
+              <button
+                key={exercise.exercise}
+                type="button"
+                className={selectedExercise === exercise.exercise ? 'is-active' : ''}
+                aria-pressed={selectedExercise === exercise.exercise}
+                data-preserve-route-focus=""
+                onClick={() => onSelect(exercise.exercise)}
+              >
+                <span><img src={exerciseIcons[exercise.exercise]} alt="" /></span>
+                <span className="history-exercise-nav__copy"><strong>{exercise.name}</strong><small>{exercise.sessions} {exercise.sessions === 1 ? 'session' : 'sessions'}</small></span>
+                <i className="fa-solid fa-chevron-right" aria-hidden="true" />
+              </button>
+            ))}
+          </div>
         ) : (
           <section className="history-exercise-search-empty">
-            <p role="status">{searching ? 'No matching exercises' : 'No exercises available'}</p>
-            {searching && <button type="button" onClick={onClearSearch}>Clear search</button>}
+            {overviewStatus === 'loading' ? <p role="status">Loading exercises…</p> : overviewStatus === 'error' ? (
+              <>
+                <p role={overviewRetrying ? undefined : 'alert'}>{overviewRetrying ? 'Reloading the exercise list.' : 'We couldn’t load the exercise list.'}</p>
+                <button ref={overviewRetry.buttonRef} type="button" aria-disabled={overviewRetrying} onClick={overviewRetry.retry}>
+                  {overviewRetrying ? 'Retrying…' : 'Retry exercise list'}
+                </button>
+              </>
+            ) : (
+              <>
+                <p role="status">{searching ? 'No matching exercises' : 'No exercises available'}</p>
+                {searching && <button type="button" onClick={onClearSearch}>Clear search</button>}
+              </>
+            )}
           </section>
         )}
       </aside>
 
-      <section className="history-exercise-dashboard" aria-labelledby="history-exercise-detail-title">
-        {showingPrevious && <p className="history-exercise-search-context">Showing {data.name} history. Search filters the exercise list only.</p>}
-        <header className="history-exercise-profile">
-          <span><img src={exerciseIcons[data.exercise]} alt="" /></span>
-          <div><h2 id="history-exercise-detail-title">{data.name}</h2><strong>{data.stats.totalSessions} completed {data.stats.totalSessions === 1 ? 'session' : 'sessions'}</strong><p>Track your {data.name.toLowerCase()} performance, form accuracy, and {isPlank ? 'hold time' : 'total reps'} over time.</p></div>
-        </header>
-
-        <div className="history-exercise-metrics">{stats.map((stat) => <article key={stat.label}><span><i className={`fa-solid ${stat.icon}`} aria-hidden="true" /></span><div><p>{stat.label}</p><strong>{stat.value}</strong></div></article>)}</div>
-
-        <div className="history-exercise-analytics">
-          <ExerciseAccuracyTrend points={data.analytics?.accuracyTrend} />
-          <ExerciseFrequency rows={data.analytics?.workoutFrequency} />
-          <section className="history-exercise-panel history-exercise-recent">
-            <header><h3>Recent {data.name} Sessions</h3><span>{data.sessions.totalItems} total</span></header>
-            <div className="history-table-wrap">
-              <table role="table" aria-label={`Recent ${data.name} sessions`}>
-                {/* eslint-disable jsx-a11y/no-redundant-roles -- Keep table semantics when CSS changes the row group display on phones. */}
-                <thead role="rowgroup"><tr role="row">{['Date & Time', 'Sets × Target', 'Duration', 'Form Accuracy', 'Result', 'Action'].map((label) => <th key={label} scope="col" role="columnheader">{label}</th>)}</tr></thead>
-                <tbody role="rowgroup">{data.sessions.items.map((session) => <ExerciseSessionRow key={session.id} session={session} exercise={data} page={page} />)}</tbody>
-                {/* eslint-enable jsx-a11y/no-redundant-roles */}
-              </table>
-              {!data.sessions.items.length && <div className="history-exercise-panel__empty"><i className="fa-solid fa-dumbbell" /><span>Complete a {data.name} workout and it will appear here.</span></div>}
-            </div>
-            <Pagination current={data.sessions.page} total={data.sessions.totalPages} onChange={onPageChange} />
-          </section>
-          <div className="history-exercise-insights">
-            <ExercisePersonalBests data={data} />
-            {change != null && (
-              <section className="history-exercise-change history-exercise-panel">
-                <h3>Form accuracy change</h3>
-                <p>{change === 0
-                  ? 'Your latest form score matches your first recorded score.'
-                  : `Your latest form score is ${Math.abs(change)} percentage ${Math.abs(change) === 1 ? 'point' : 'points'} ${change > 0 ? 'above' : 'below'} your first recorded score.`}
-                </p>
-              </section>
-            )}
-          </div>
+      <div className="history-exercise-detail-column" ref={detailRef} tabIndex={-1} role="region" aria-label="Exercise history results">
+        <div className={loading ? 'history-loading' : 'sr-only'} role="status">
+          {loading && <span aria-hidden="true" />}
+          <p>{status}</p>
         </div>
-      </section>
+        {(request?.error || detailRetrying) && (
+          <div className="history-exercise-error">
+            <i className="fa-solid fa-triangle-exclamation" aria-hidden="true" />
+            <p role={detailRetrying ? undefined : 'alert'}>{detailRetrying ? 'Reloading exercise history.' : request.error}</p>
+            <button ref={detailRetry.buttonRef} type="button" aria-disabled={detailRetrying} onClick={detailRetry.retry}>
+              {detailRetrying ? 'Retrying…' : 'Retry'}
+            </button>
+          </div>
+        )}
+        {request?.data && (
+          <ExerciseHistoryDetail data={request.data} exercises={exercises} searching={searching} page={page} onPageChange={onPageChange} />
+        )}
+      </div>
     </section>
   );
 }
@@ -452,21 +571,28 @@ export default function HistoryPage() {
   const restoredHistory = location.state?.history;
   const [data, setData] = useState(null);
   const [search, setSearch] = useState(() => typeof restoredHistory?.search === 'string' ? restoredHistory.search : '');
+  const workoutSearchRef = useRef(null);
   const [page, setPage] = useState(() => Math.max(1, Number(restoredHistory?.page) || 1));
   const [sort, setSort] = useState(() => restoredHistory?.sort === 'oldest' ? 'oldest' : 'newest');
   const [activeTab, setActiveTab] = useState(() => exerciseId || restoredHistory?.tab === 'exercise' ? 'exercise' : restoredHistory?.tab === 'plans' ? 'plans' : 'all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [attempt, setAttempt] = useState(0);
-  const [exerciseOverview, setExerciseOverview] = useState([]);
-  const [exerciseDetail, setExerciseDetail] = useState(null);
+  const headingRef = useRef(null);
+  const historyRetry = useRequestRetry(headingRef);
+  const { attempt, finishRetry, resetRetry } = historyRetry;
+  const retrying = historyRetry.status === 'retrying';
+  const [exerciseOverview, setExerciseOverview] = useState({ status: 'loading', items: [] });
+  const exerciseListHeadingRef = useRef(null);
+  const overviewRetry = useRequestRetry(exerciseListHeadingRef);
+  const { attempt: overviewAttempt, finishRetry: finishOverviewRetry, resetRetry: resetOverviewRetry } = overviewRetry;
+  const [exerciseRequest, setExerciseRequest] = useState(null);
   const [selectedExercise, setSelectedExercise] = useState(() => exerciseId || restoredHistory?.selectedExercise || 'squat');
   const [exerciseSearch, setExerciseSearch] = useState('');
   const exerciseSearchRef = useRef(null);
   const [exercisePage, setExercisePage] = useState(() => Math.max(1, Number(restoredHistory?.exercisePage) || 1));
-  const [exerciseLoading, setExerciseLoading] = useState(false);
-  const [exerciseError, setExerciseError] = useState('');
-  const [exerciseAttempt, setExerciseAttempt] = useState(0);
+  const detailRef = useRef(null);
+  const detailRetry = useRequestRetry(detailRef);
+  const { attempt: exerciseAttempt, finishRetry: finishDetailRetry, resetRetry: resetDetailRetry } = detailRetry;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -474,61 +600,99 @@ export default function HistoryPage() {
     setError('');
     getHistory({ page, search: search.trim(), sort, signal: controller.signal })
       .then((result) => {
+        if (controller.signal.aborted) return;
+        finishRetry(true);
         setData(result);
         if (result.sessions.page !== page) setPage(result.sessions.page);
       })
       .catch((failure) => {
-        if (failure.code !== 'ERR_CANCELED') setError('We couldn’t load your workout history. Please try again.');
+        if (controller.signal.aborted || failure.code === 'ERR_CANCELED') return;
+        finishRetry(false);
+        setError('We couldn’t load your workout history. Please try again.');
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [page, search, sort, attempt]);
+  }, [page, search, sort, attempt, finishRetry]);
 
   useEffect(() => {
     if (exerciseId) {
       setActiveTab('exercise');
       setSelectedExercise(exerciseId);
+      resetDetailRetry();
     }
-  }, [exerciseId]);
+  }, [exerciseId, resetDetailRetry]);
 
   useEffect(() => {
     if (activeTab !== 'exercise') return undefined;
     const controller = new AbortController();
-    setExerciseLoading(true);
-    setExerciseError('');
-    Promise.all([
-      getExerciseHistoryOverview(controller.signal),
-      getExerciseHistory(selectedExercise, { page: exercisePage, signal: controller.signal }),
-    ])
-      .then(([overview, detail]) => {
-        setExerciseOverview(overview);
-        setExerciseDetail(detail);
+    getExerciseHistoryOverview(controller.signal)
+      .then((items) => {
+        if (controller.signal.aborted) return;
+        finishOverviewRetry(true);
+        setExerciseOverview({ status: 'ready', items });
+      })
+      .catch((failure) => {
+        if (controller.signal.aborted || failure.code === 'ERR_CANCELED') return;
+        finishOverviewRetry(false);
+        setExerciseOverview({ status: 'error', items: [] });
+      });
+    return () => controller.abort();
+  }, [activeTab, overviewAttempt, finishOverviewRetry]);
+
+  useEffect(() => {
+    if (activeTab !== 'exercise') return undefined;
+    const controller = new AbortController();
+    const requested = { exercise: selectedExercise, page: exercisePage, attempt: exerciseAttempt };
+    getExerciseHistory(selectedExercise, { page: exercisePage, signal: controller.signal })
+      .then((detail) => {
+        if (controller.signal.aborted) return;
+        finishDetailRetry(true);
+        setExerciseRequest({ ...requested, data: detail });
         if (detail.sessions.page !== exercisePage) setExercisePage(detail.sessions.page);
       })
       .catch((failure) => {
-        if (failure.code !== 'ERR_CANCELED') setExerciseError(failure.response?.status === 404 ? 'This exercise history is not available.' : 'We couldn’t load your exercise history. Please try again.');
-      })
-      .finally(() => { if (!controller.signal.aborted) setExerciseLoading(false); });
+        if (controller.signal.aborted || failure.code === 'ERR_CANCELED') return;
+        finishDetailRetry(false);
+        setExerciseRequest({
+          ...requested,
+          error: failure.response?.status === 404
+            ? 'This exercise history is not available.'
+            : 'We couldn’t load your exercise history. Please try again.',
+        });
+      });
     return () => controller.abort();
-  }, [activeTab, selectedExercise, exercisePage, exerciseAttempt]);
+  }, [activeTab, selectedExercise, exercisePage, exerciseAttempt, finishDetailRetry]);
 
   const selectTab = (tab) => {
+    if (activeTab === 'exercise' && tab !== activeTab) {
+      resetOverviewRetry();
+      resetDetailRetry();
+    }
     setActiveTab(tab);
     if (exerciseId) navigate('/history', { state: { history: { page, search, sort, tab } } });
   };
 
   const selectExercise = (nextExercise) => {
     if (nextExercise === selectedExercise) return;
+    resetDetailRetry();
     setSelectedExercise(nextExercise);
     setExercisePage(1);
-    navigate(`/history/exercise/${nextExercise}`, { state: { history: { page, search, sort, tab: 'exercise', exercisePage: 1, selectedExercise: nextExercise } } });
+    navigate(`/history/exercise/${nextExercise}`, {
+      preventScrollReset: true,
+      state: { history: { page, search, sort, tab: 'exercise', exercisePage: 1, selectedExercise: nextExercise } },
+    });
   };
 
-  const stats = data?.stats;
-  const sessions = data?.sessions;
-  const planHistory = data?.planHistory || [];
+  const currentExerciseRequest = exerciseRequest?.exercise === selectedExercise
+    && exerciseRequest.page === exercisePage && exerciseRequest.attempt === exerciseAttempt
+    ? exerciseRequest : null;
+  const historyUnavailable = Boolean(error || retrying);
+  const history = historyUnavailable ? null : data;
+  const stats = history?.stats;
+  const sessions = history?.sessions;
+  const planHistory = history?.planHistory || [];
   const statCards = useMemo(() => [
     { icon: 'fa-dumbbell', title: 'Total Workouts', value: stats ? stats.totalWorkouts : '—', label: 'Sessions' },
     { icon: 'fa-clock', title: 'Total Duration', value: stats ? formatTotalDuration(stats.totalDuration) : '—', label: 'Total Time' },
@@ -539,7 +703,16 @@ export default function HistoryPage() {
   const hasAnyHistory = Boolean(stats?.totalWorkouts);
   const hasSearch = Boolean(search.trim());
   const exerciseQuery = exerciseSearch.trim().toLowerCase();
-  const visibleExercises = exerciseOverview.filter((exercise) => exercise.name.toLowerCase().includes(exerciseQuery));
+  const visibleExercises = exerciseOverview.items.filter((exercise) => exercise.name.toLowerCase().includes(exerciseQuery));
+  const updateWorkoutSearch = (value) => {
+    resetRetry();
+    setSearch(value);
+    setPage(1);
+  };
+  const clearWorkoutSearch = () => {
+    updateWorkoutSearch('');
+    workoutSearchRef.current?.focus();
+  };
   const clearExerciseSearch = () => {
     setExerciseSearch('');
     exerciseSearchRef.current?.focus();
@@ -551,16 +724,28 @@ export default function HistoryPage() {
       <main className="history-main">
         <section className="history-hero" aria-labelledby="history-page-title">
           <div className="history-hero__content">
-            <h1 id="history-page-title">Workout History</h1>
+            <h1 id="history-page-title" ref={headingRef} tabIndex={-1}>Workout History</h1>
             <p className="history-hero__intro">Open a past session to review its sets, duration, and recorded form score.</p>
           </div>
         </section>
 
-        <section className="history-stats" aria-label="All-time workout statistics" aria-busy={!data && loading}>
-          {statCards.map((card) => <StatCard key={card.title} {...card} />)}
+        <section className="history-stats" aria-label="All-time workout statistics" aria-busy={!stats && loading}>
+          {statCards.map((card) => (
+            <StatCard key={card.title} {...card} label={stats ? card.label : loading || retrying ? 'Loading…' : 'Unavailable'} />
+          ))}
         </section>
 
-        {error && <div className="history-error" role="alert"><span>{error}</span><button type="button" onClick={() => setAttempt((value) => value + 1)}>Retry</button></div>}
+        {historyUnavailable && (
+          <div className="history-error">
+            <span role={retrying ? undefined : 'alert'}>{retrying ? 'Reloading workout history.' : error}</span>
+            <button ref={historyRetry.buttonRef} type="button" aria-disabled={retrying} onClick={historyRetry.retry}>
+              {retrying ? 'Retrying…' : 'Retry'}
+            </button>
+          </div>
+        )}
+        <p className="sr-only" role="status">
+          {retrying ? 'Reloading workout history.' : historyRetry.status === 'recovered' ? 'Workout history updated.' : ''}
+        </p>
 
         <div className="history-toolbar">
           <div className="history-tabs" aria-label="History view">
@@ -569,24 +754,27 @@ export default function HistoryPage() {
             <button className={activeTab === 'exercise' ? 'is-active' : ''} type="button" aria-pressed={activeTab === 'exercise'} onClick={() => selectTab('exercise')}><i className="fa-solid fa-person-running" aria-hidden="true" />By Exercise</button>
           </div>
           {activeTab === 'all' && <div className="history-tools">
-            <label><i className="fa-solid fa-magnifying-glass" aria-hidden="true" /><span className="sr-only">Search workouts</span><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search workouts or exercises..." /></label>
+            <label><i className="fa-solid fa-magnifying-glass" aria-hidden="true" /><span className="sr-only">Search workouts</span><input ref={workoutSearchRef} value={search} onChange={(event) => updateWorkoutSearch(event.target.value)} placeholder="Search workouts or exercises..." /></label>
           </div>}
           {activeTab === 'exercise' && <div className="history-tools">
             <label><i className="fa-solid fa-magnifying-glass" aria-hidden="true" /><span className="sr-only">Search exercises</span><input ref={exerciseSearchRef} value={exerciseSearch} onChange={(event) => setExerciseSearch(event.target.value)} placeholder="Search exercises..." /></label>
           </div>}
         </div>
 
-        {activeTab === 'plans' ? <ByPlanHistory plans={planHistory} loading={loading} /> : activeTab === 'exercise' ? (
+        {activeTab === 'plans' ? <ByPlanHistory plans={planHistory} loading={loading} unavailable={historyUnavailable} /> : activeTab === 'exercise' ? (
           <ExerciseHistoryWorkspace
             exercises={visibleExercises}
-            data={exerciseDetail}
+            overviewStatus={exerciseOverview.status}
+            overviewRetry={overviewRetry}
+            exerciseListHeadingRef={exerciseListHeadingRef}
+            request={currentExerciseRequest}
             selectedExercise={selectedExercise}
+            selectedExerciseName={exerciseOverview.items.find(({ exercise }) => exercise === selectedExercise)?.name}
             onSelect={selectExercise}
             page={exercisePage}
-            onPageChange={setExercisePage}
-            loading={exerciseLoading}
-            error={exerciseError}
-            onRetry={() => setExerciseAttempt((value) => value + 1)}
+            onPageChange={(next) => { resetDetailRetry(); setExercisePage(next); }}
+            detailRetry={detailRetry}
+            detailRef={detailRef}
             searching={Boolean(exerciseQuery)}
             onClearSearch={clearExerciseSearch}
           />
@@ -596,11 +784,11 @@ export default function HistoryPage() {
               <h2>All Workouts</h2>
               <div className="history-table-controls">
                 <span>{sessions ? `${sessions.totalItems} ${sessions.totalItems === 1 ? 'session' : 'sessions'}` : 'Sessions'}</span>
-                <label><i className="fa-solid fa-arrow-down-wide-short" aria-hidden="true" /><span className="sr-only">Sort workout history</span><select value={sort} onChange={(event) => { setSort(event.target.value); setPage(1); }}><option value="newest">Newest First</option><option value="oldest">Oldest First</option></select></label>
+                <label><i className="fa-solid fa-arrow-down-wide-short" aria-hidden="true" /><span className="sr-only">Sort workout history</span><select value={sort} onChange={(event) => { resetRetry(); setSort(event.target.value); setPage(1); }}><option value="newest">Newest First</option><option value="oldest">Oldest First</option></select></label>
               </div>
             </header>
             <div className="history-table-wrap">
-              <table role="table" aria-label="All workouts">
+              {sessions && <table role="table" aria-label="All workouts">
                 {/* eslint-disable jsx-a11y/no-redundant-roles -- Keep table semantics when CSS changes the row group display on phones. */}
                 <thead role="rowgroup"><tr role="row">{['Date & Time', 'Exercise', 'Plan', 'Duration', 'Accuracy', 'Result', 'Action'].map((label) => <th key={label} scope="col" role="columnheader">{label}</th>)}</tr></thead>
                 <tbody role="rowgroup">
@@ -609,24 +797,35 @@ export default function HistoryPage() {
                   ))}
                 </tbody>
                 {/* eslint-enable jsx-a11y/no-redundant-roles */}
-              </table>
+              </table>}
               {!loading && !error && sessions?.items.length === 0 && (
                 <div className="history-empty">
                   <span><i className={`fa-solid ${hasSearch ? 'fa-magnifying-glass' : 'fa-dumbbell'}`} /></span>
                   <h3>{hasAnyHistory && hasSearch ? 'No workouts found' : 'No workout history yet'}</h3>
-                  <p>{hasAnyHistory && hasSearch ? 'Try another exercise name or clear the search.' : 'Your completed sessions will appear here.'}</p>
+                  <p>{hasAnyHistory && hasSearch ? 'Try another exercise name or show all workouts.' : 'Your completed sessions will appear here.'}</p>
+                  {hasAnyHistory && hasSearch && <button className="history-summary-button" type="button" onClick={clearWorkoutSearch}>Clear search</button>}
                   {!hasAnyHistory && <Link className="history-summary-button" to="/exercises">Browse exercises</Link>}
                 </div>
               )}
               {loading && <div className="history-loading"><span /><p>Loading workout history…</p></div>}
+              {!loading && historyUnavailable && <p className="history-panel-status">Workout sessions unavailable.</p>}
             </div>
             <Pagination current={sessions?.page || 1} total={sessions?.totalPages || 1} onChange={setPage} />
           </section>
 
           <aside className="history-sidebar" aria-label="Workout analytics">
-            <ActivityOverview days={data?.activityOverview} />
-            <TopExercises exercises={data?.topExercises} />
-            <RecentAchievements achievements={data?.achievements} fallbackStreak={stats?.bestStreak} />
+            {history ? (
+              <>
+                <ActivityOverview days={history.activityOverview} />
+                <TopExercises exercises={history.topExercises} />
+                <RecentAchievements achievements={history.achievements} fallbackStreak={stats?.bestStreak} />
+              </>
+            ) : (
+              <section className="history-side-card">
+                <header><h2>Workout Analytics</h2></header>
+                <p className="history-panel-status">{loading || retrying ? 'Loading workout analytics…' : 'Workout analytics unavailable.'}</p>
+              </section>
+            )}
           </aside>
         </div>}
       </main>

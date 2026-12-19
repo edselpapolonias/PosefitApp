@@ -8,6 +8,7 @@ const mockNavigation = jest.fn();
 jest.mock('react-router-dom', () => ({
   useLocation: () => mockLocation,
   useNavigate: () => mockNavigation,
+  Link: ({ to, children, ...props }) => <a {...props} href={to}>{children}</a>,
   NavLink: ({ to, end, onClick, className, children, ...props }) => <a {...props} href={to}
     className={typeof className === 'function' ? className({ isActive: mockLocation.pathname === to || (!end && mockLocation.pathname.startsWith(`${to}/`)) }) : className}
     onClick={(event) => { onClick?.(event); if (!event.defaultPrevented) mockNavigation(to); event.preventDefault(); }}>{children}</a>,
@@ -42,6 +43,17 @@ test('renders working destinations including Progress', () => {
   links.forEach((link) => {
     expect(link).not.toHaveAttribute('aria-disabled', 'true');
   });
+});
+
+test('keeps the originating Progress section current on a saved History summary', () => {
+  mockLocation = { pathname: '/history/session/squat-1', search: '', hash: '' };
+  render(<Navbar activeItem="Progress" activeItemTo="/progress?range=7d" />);
+
+  const nav = screen.getByRole('navigation', { name: 'Primary navigation' });
+  const progress = within(nav).getByRole('link', { name: 'Progress' });
+  expect(progress).toHaveAttribute('aria-current', 'location');
+  expect(progress).toHaveAttribute('href', '/progress?range=7d');
+  expect(within(nav).getByRole('link', { name: 'History' })).not.toHaveClass('top-navbar__link--active');
 });
 
 test('opens the User profile from the existing account dropdown', () => {

@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useId } from 'react';
 import './FitnessProfileControls.css';
 
 export function ChoiceCards({ label, options, value, onChange, compact = false }) {
+  const groupName = useId();
   return (
     <div
       className={`fitness-choice-grid${compact ? ' fitness-choice-grid--compact' : ''}`}
@@ -10,23 +11,28 @@ export function ChoiceCards({ label, options, value, onChange, compact = false }
     >
       {options.map((option) => {
         const selected = value === option.value;
+        const labelId = `${groupName}-${option.value}-label`;
+        const descriptionId = `${groupName}-${option.value}-description`;
         return (
-          <button
+          <label
             className={`fitness-choice${selected ? ' fitness-choice--selected' : ''}`}
             key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            onClick={() => onChange(option.value)}
           >
-            <span className="fitness-choice__indicator" aria-hidden="true">
-              {selected && <i className="fa-solid fa-check" />}
-            </span>
+            <input
+              className="fitness-choice__radio"
+              type="radio"
+              name={groupName}
+              value={option.value}
+              checked={selected}
+              aria-labelledby={labelId}
+              aria-describedby={option.description ? descriptionId : undefined}
+              onChange={() => onChange(option.value)}
+            />
             <span>
-              <strong>{option.label}</strong>
-              {option.description && <small>{option.description}</small>}
+              <strong id={labelId}>{option.label}</strong>
+              {option.description && <small id={descriptionId}>{option.description}</small>}
             </span>
-          </button>
+          </label>
         );
       })}
     </div>

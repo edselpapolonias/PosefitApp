@@ -180,7 +180,7 @@
 }
 
 .exercise-search input::placeholder {
-  color: #6e7e94;
+  color: var(--posefit-secondary-text);
 }
 
 .exercise-grid {

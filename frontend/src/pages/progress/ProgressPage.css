@@ -143,7 +143,7 @@
 
 .progress-error button {
   padding: 7px 14px;
-  color: #d54805;
+  color: var(--posefit-action);
   background: #fff;
   border: 1px solid #ff9f6d;
   border-radius: 8px;
@@ -263,6 +263,10 @@
 .progress-chart-grid,
 .progress-middle-grid {
   grid-template-columns: minmax(0, 1.14fr) minmax(360px, 0.86fr);
+}
+
+.progress-middle-grid:has(.progress-consistency details[open]) {
+  align-items: start;
 }
 
 .progress-bottom-grid {

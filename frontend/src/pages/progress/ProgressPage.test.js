@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import ProgressPage from './ProgressPage';
 import { getProgress } from '../../services/progressService';
@@ -103,6 +103,48 @@ test('one range selector reloads the synchronized snapshot', async () => {
   expect(await screen.findByText('2 / 7')).toBeInTheDocument();
   expect(screen.getByRole('img', { name: 'Form accuracy over time for 7 days' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'View Best Form Accuracy session summary' })).toHaveAttribute('data-back-to', '/progress?range=7d');
+});
+
+test('daily activity exposes the visible calendar dates and statuses for the selected range', async () => {
+  const allTime = response('all');
+  allTime.consistency.days = Array.from({ length: 45 }, (_, index) => ({
+    date: new Date(Date.UTC(2026, 7, index + 1)).toISOString().slice(0, 10),
+    status: index === 3 ? 'completed' : index === 4 ? 'partial' : 'missed',
+  }));
+  getProgress.mockImplementation((range) => Promise.resolve(range === 'all' ? allTime : response(range)));
+  render(<ProgressPage />);
+
+  const summary = await screen.findByText('View daily activity');
+  expect(summary.closest('details')).not.toHaveAttribute('open');
+  fireEvent.click(screen.getByRole('button', { name: 'All Time', exact: true }));
+  expect(await screen.findByText('Showing the most recent 42 of 45 days')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('View daily activity'));
+
+  const rows = within(screen.getByRole('table', { name: 'Daily activity for the most recent 42 days' }));
+  expect(rows.getAllByRole('row')).toHaveLength(43);
+  expect(rows.queryByRole('rowheader', { name: 'Aug 3, 2026' })).not.toBeInTheDocument();
+  expect(rows.getByRole('row', { name: 'Aug 4, 2026 Completed' })).toBeInTheDocument();
+  expect(rows.getByRole('row', { name: 'Aug 5, 2026 Partial' })).toBeInTheDocument();
+  expect(rows.getByRole('row', { name: 'Sep 14, 2026 Missed' })).toBeInTheDocument();
+});
+
+test('retains focus during Retry and announces Progress recovery', async () => {
+  let finishRetry;
+  getProgress.mockRejectedValueOnce(new Error('Service unavailable'))
+    .mockImplementationOnce(() => new Promise((resolve) => { finishRetry = resolve; }));
+  render(<ProgressPage />);
+
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  retry.focus();
+  fireEvent.click(retry);
+  expect(screen.getByRole('button', { name: 'Retrying…' })).toBe(retry);
+  expect(retry).toHaveFocus();
+  expect(screen.getByRole('status')).toHaveTextContent('Reloading your progress.');
+
+  await act(async () => finishRetry(response()));
+
+  expect(screen.getByRole('heading', { name: 'Progress', exact: true })).toHaveFocus();
+  expect(screen.getByRole('status')).toHaveTextContent('Progress updated.');
 });
 
 test('shows one scored period as a dated result even when the score is zero', async () => {

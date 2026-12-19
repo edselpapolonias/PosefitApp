@@ -19,6 +19,7 @@ beforeAll(() => {
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
   jest.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
   jest.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  jest.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
 });
 beforeEach(() => { jest.clearAllMocks(); document.body.style.overflow = ''; });
 afterAll(() => jest.restoreAllMocks());
@@ -75,13 +76,47 @@ test('backdrop and Escape close; content clicks do not; original scroll style is
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
-test('unmount stops playback and errors keep the close action available', () => {
+test('pauses, seeks, and replays the muted demonstration', () => {
+  render(<SquatPage />);
+  fireEvent.click(screen.getByRole('button', { name: 'Watch Demonstration' }));
+  const video = screen.getByLabelText('Squat demonstration video');
+  Object.defineProperty(video, 'duration', { value: 10 });
+  Object.defineProperty(video, 'paused', { configurable: true, value: false });
+  fireEvent.durationChange(video);
+  fireEvent.playing(video);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+  expect(video.pause).toHaveBeenCalledTimes(1);
+  Object.defineProperty(video, 'paused', { value: true });
+  fireEvent.pause(video);
+  expect(screen.getByRole('button', { name: 'Play' })).toBeEnabled();
+
+  const position = screen.getByRole('slider', { name: 'Video position' });
+  fireEvent.change(position, { target: { value: '4.5' } });
+  expect(video.currentTime).toBe(4.5);
+  expect(position).toHaveAttribute('aria-valuetext', '4.5 of 10.0 seconds');
+  fireEvent.click(screen.getByRole('button', { name: 'Replay' }));
+  expect(video.currentTime).toBe(0);
+  expect(video.play).toHaveBeenCalledTimes(2);
+  expect(video.muted).toBe(true);
+});
+
+test('allows an in-place video retry and stops playback on unmount', () => {
   const { unmount } = render(<PlankPage />);
   fireEvent.click(screen.getByRole('button', { name: 'Watch Demonstration' }));
   const video = screen.getByLabelText('Plank demonstration video');
   fireEvent.error(video);
   expect(screen.getByRole('alert')).toHaveTextContent('Unable to load the demonstration video.');
-  expect(screen.getByRole('button', { name: 'Close demonstration video' })).toBeEnabled();
+  const close = screen.getByRole('button', { name: 'Close demonstration video' });
+  const retry = screen.getByRole('button', { name: 'Retry video' });
+  retry.focus();
+  fireEvent.click(retry);
+  expect(close).toHaveFocus();
+  expect(video.load).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('status')).toHaveTextContent('Loading demonstration');
+  fireEvent.loadedData(video);
+  expect(screen.getByRole('button', { name: 'Replay' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Retry video' })).not.toBeInTheDocument();
   unmount();
   expect(video.pause).toHaveBeenCalled();
   expect(document.body.style.overflow).toBe('');

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import axios from 'axios';
@@ -58,6 +58,7 @@ export default function AuthPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const activeTab = location.pathname === '/register' ? 'register' : 'login';
+  const reauth = location.state?.reauth;
 
   const [loginForm, setLoginForm] = useState({ username: '', password: '' });
   const [showLoginPassword, setShowLoginPassword] = useState(false);
@@ -76,6 +77,12 @@ export default function AuthPage() {
   const [registerError, setRegisterError] = useState('');
   const [registerSuccess, setRegisterSuccess] = useState('');
   const [registerLoading, setRegisterLoading] = useState(false);
+
+  useLayoutEffect(() => {
+    if (!reauth) return;
+    localStorage.removeItem('user');
+    sessionStorage.removeItem('posefit-csrf-token');
+  }, [reauth]);
 
   const switchTab = (tab, options = {}) => {
     setLoginError('');
@@ -109,11 +116,24 @@ export default function AuthPage() {
         },
       );
 
-      localStorage.setItem('user', JSON.stringify(response.data.user));
+      const user = response.data.user;
+      const sameAccount = Boolean(reauth?.username && user?.username === reauth.username);
+      if (reauth && !sameAccount) {
+        localStorage.removeItem('posefitSessionFeedbackById');
+        sessionStorage.removeItem('posefitSquatWorkoutConfig');
+        sessionStorage.removeItem('posefitLatestSessionResult');
+      }
+      localStorage.setItem('user', JSON.stringify(user));
       if (response.data.csrf_token) {
         sessionStorage.setItem('posefit-csrf-token', response.data.csrf_token);
       }
-      navigate('/dashboard');
+      if (sameAccount && /^\/(?![\\/])/.test(reauth.to?.pathname || '') && !reauth.to.pathname.includes('\\')) {
+        navigate(reauth.to, { replace: true, state: reauth.state });
+      } else if (reauth) {
+        navigate('/dashboard', { replace: true });
+      } else {
+        navigate('/dashboard');
+      }
     } catch (error) {
       setLoginError(
         error.response?.data?.error
@@ -158,6 +178,7 @@ export default function AuthPage() {
         <p>Pick up where you left off and keep building better movement.</p>
       </div>
 
+      {reauth && <StatusMessage type="error">Your session has expired. Log in again to continue.</StatusMessage>}
       <StatusMessage type="error">{loginError}</StatusMessage>
 
       <div className="auth-field">

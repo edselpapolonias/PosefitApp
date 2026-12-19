@@ -11,6 +11,35 @@ import {
 import './FitnessProfileOnboarding.css';
 
 export const PROFILE_STATUS_RETRY_DELAYS = [500, 1000];
+const SETUP_DRAFT_KEY = 'posefit-fitness-setup-draft';
+
+function draftOwner() {
+  return JSON.parse(localStorage.getItem('user'))?.username;
+}
+
+function readSetupDraft() {
+  try {
+    const owner = draftOwner();
+    const draft = JSON.parse(sessionStorage.getItem(SETUP_DRAFT_KEY));
+    return owner && draft?.owner === owner ? draft : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeSetupDraft(draft) {
+  try {
+    const owner = draftOwner();
+    if (draft && owner) sessionStorage.setItem(SETUP_DRAFT_KEY, JSON.stringify({ ...draft, owner }));
+    else if (readSetupDraft()) sessionStorage.removeItem(SETUP_DRAFT_KEY);
+  } catch {
+    // The current dashboard still holds the draft when storage is unavailable.
+  }
+}
+
+function storeActiveSetupDraft(draft) {
+  storeSetupDraft({ ...draft, deferred: false });
+}
 
 function updateStoredUserAge(age) {
   try {
@@ -21,21 +50,41 @@ function updateStoredUserAge(age) {
   }
 }
 
-function FitnessProfileOnboarding({ initialData, onComplete }) {
+function isValidAge(value) {
+  const age = Number(value);
+  return Number.isInteger(age) && age >= 1 && age <= 120;
+}
+
+function FitnessProfileOnboarding({ initialData, draft, onComplete, onDefer, onDraftChange }) {
   const dialogRef = useRef(null);
   const headingRef = useRef(null);
-  const [step, setStep] = useState(0);
+  const hasSavedAge = isValidAge(initialData.user?.age);
+  const firstStep = hasSavedAge ? 1 : 0;
   const [answers, setAnswers] = useState({
-    age: initialData.user?.age ?? '',
     fitnessLevel: initialData.profile?.fitnessLevel || '',
     exerciseExperience: initialData.profile?.exerciseExperience || '',
     workoutFocus: initialData.profile?.workoutFocus || '',
     physicalLimitations: initialData.profile?.physicalLimitations || '',
     affectedAreas: initialData.profile?.affectedAreas || [],
+    ...draft?.answers,
+    age: hasSavedAge ? initialData.user.age : (draft?.answers?.age ?? ''),
+  });
+  const [step, setStep] = useState(() => {
+    // Keep the stored step indices so existing drafts can still resume.
+    if (!isValidAge(answers.age)) return firstStep;
+    return Math.max(firstStep, draft?.step ?? firstStep);
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const totalSteps = answers.physicalLimitations === 'yes' ? 6 : 5;
+  const lastStep = answers.physicalLimitations === 'yes' ? 5 : 4;
+  const totalSteps = lastStep - firstStep + 1;
+  const stepNumber = step - firstStep + 1;
+  const finalStep = step === lastStep;
+  const currentDraft = useMemo(() => {
+    const draftAnswers = { ...answers };
+    if (hasSavedAge) delete draftAnswers.age;
+    return { step, answers: draftAnswers };
+  }, [answers, hasSavedAge, step]);
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -51,8 +100,12 @@ function FitnessProfileOnboarding({ initialData, onComplete }) {
     headingRef.current.focus();
   }, [step]);
 
+  useLayoutEffect(() => {
+    onDraftChange?.(currentDraft);
+  }, [currentDraft, onDraftChange]);
+
   const canContinue = useMemo(() => {
-    if (step === 0) return Number.isInteger(Number(answers.age)) && Number(answers.age) >= 1 && Number(answers.age) <= 120;
+    if (step === 0) return isValidAge(answers.age);
     if (step === 1) return Boolean(answers.fitnessLevel);
     if (step === 2) return Boolean(answers.exerciseExperience);
     if (step === 3) return Boolean(answers.workoutFocus);
@@ -73,7 +126,7 @@ function FitnessProfileOnboarding({ initialData, onComplete }) {
     setSaving(true);
     setError('');
     try {
-      const saved = await saveFitnessProfile({ ...answers, affectedAreas });
+      const saved = await saveFitnessProfile({ ...answers, age: Number(answers.age), affectedAreas });
       updateStoredUserAge(saved.user?.age);
       onComplete(saved);
     } catch (saveError) {
@@ -83,31 +136,43 @@ function FitnessProfileOnboarding({ initialData, onComplete }) {
     }
   };
 
+  const defer = () => {
+    if (saving || !onDefer) return;
+    onDefer(currentDraft);
+  };
+
   const next = () => {
     if (!canContinue || saving) return;
-    if (step === 4 && answers.physicalLimitations !== 'yes') {
-      completeSetup([]);
+    if (finalStep) {
+      completeSetup(step === 4 ? [] : answers.affectedAreas);
       return;
     }
     setError('');
-    setStep((current) => Math.min(current + 1, totalSteps - 1));
+    setStep((current) => Math.min(current + 1, lastStep));
   };
 
   const back = () => {
     if (saving) return;
     setError('');
-    setStep((current) => Math.max(0, current - 1));
+    setStep((current) => Math.max(firstStep, current - 1));
   };
 
   const steps = [
     {
       title: 'Tell Us Your Age',
-      description: 'Your age was saved when you created your PoseFit account.',
+      description: 'Enter your age in years, from 1 to 120.',
       content: (
         <div className="fitness-onboarding__age">
           <label htmlFor="fitness-onboarding-age">Age</label>
-          <input id="fitness-onboarding-age" value={answers.age} readOnly aria-readonly="true" />
-          <small>You can update your age later from the User Profile page.</small>
+          <input
+            id="fitness-onboarding-age"
+            type="number"
+            min="1"
+            max="120"
+            step="1"
+            value={answers.age}
+            onChange={(event) => setAnswer('age', event.target.value)}
+          />
         </div>
       ),
     },
@@ -180,15 +245,15 @@ function FitnessProfileOnboarding({ initialData, onComplete }) {
       className="fitness-onboarding__modal"
       aria-labelledby="fitness-onboarding-title"
       aria-describedby="fitness-onboarding-description"
-      onCancel={(event) => event.preventDefault()}
+      onCancel={(event) => { event.preventDefault(); defer(); }}
     >
       <header className="fitness-onboarding__header">
         <div>
           <span>Fitness Profile Setup</span>
-          <strong>Step {step + 1} of {totalSteps}</strong>
+          <strong>Step {stepNumber} of {totalSteps}</strong>
         </div>
         <div className="fitness-onboarding__progress" aria-hidden="true">
-          <span style={{ width: `${((step + 1) / totalSteps) * 100}%` }} />
+          <span style={{ width: `${(stepNumber / totalSteps) * 100}%` }} />
         </div>
       </header>
 
@@ -205,20 +270,24 @@ function FitnessProfileOnboarding({ initialData, onComplete }) {
       </div>
 
       <footer className="fitness-onboarding__actions">
-        {step > 0 ? <button type="button" className="is-secondary" onClick={back} disabled={saving}>Back</button> : <span />}
+        {onDefer && <button type="button" className="is-skip fitness-onboarding__defer" onClick={defer} disabled={saving}>Finish later</button>}
         <div>
+          {step > firstStep && <button type="button" className="is-secondary" onClick={back} disabled={saving}>Back</button>}
           {step === 5 && (
-            <button type="button" className="is-skip" onClick={() => completeSetup([])} disabled={saving}>
+            <button type="button" className="is-skip" onClick={() => {
+              setAnswer('affectedAreas', []);
+              completeSetup([]);
+            }} disabled={saving}>
               Skip this question
             </button>
           )}
           <button
             type="button"
             className="is-primary"
-            onClick={step === 5 ? () => completeSetup() : next}
+            onClick={next}
             disabled={!canContinue || saving}
           >
-            {saving ? 'Saving...' : step === 5 ? 'Complete Setup' : 'Next'}
+            {saving ? 'Saving...' : finalStep ? (error ? 'Retry save' : 'Complete Setup') : 'Next'}
           </button>
         </div>
       </footer>
@@ -229,6 +298,17 @@ function FitnessProfileOnboarding({ initialData, onComplete }) {
 export default function FitnessProfileOnboardingGate() {
   const [requestVersion, setRequestVersion] = useState(0);
   const [gateState, setGateState] = useState({ status: 'idle', profileData: null, message: '' });
+  const [draft, setDraft] = useState(readSetupDraft);
+  const [deferred, setDeferred] = useState(() => Boolean(draft && draft.deferred !== false));
+  const resumeButton = useRef(null);
+  const focusResume = useRef(false);
+
+  useLayoutEffect(() => {
+    if (deferred && focusResume.current && resumeButton.current) {
+      resumeButton.current.focus();
+      focusResume.current = false;
+    }
+  }, [deferred]);
 
   useEffect(() => {
     let active = true;
@@ -245,6 +325,7 @@ export default function FitnessProfileOnboardingGate() {
             profileData: data,
             message: '',
           });
+          if (!data.shouldOnboard) storeSetupDraft(null);
         })
         .catch((requestError) => {
           if (!active) return;
@@ -295,10 +376,32 @@ export default function FitnessProfileOnboardingGate() {
   }
 
   if (gateState.status !== 'onboarding' || !gateState.profileData) return null;
+  if (deferred) {
+    return (
+      <section className="fitness-profile-notice" aria-labelledby="fitness-setup-paused">
+        <div>
+          <h2 id="fitness-setup-paused">Fitness profile setup paused</h2>
+          <p>You can continue where you left off or browse your dashboard now.</p>
+        </div>
+        <button ref={resumeButton} type="button" onClick={() => setDeferred(false)}>Resume setup</button>
+      </section>
+    );
+  }
   return (
     <FitnessProfileOnboarding
       initialData={gateState.profileData}
-      onComplete={() => setGateState({ status: 'complete', profileData: null, message: '' })}
+      draft={draft}
+      onDraftChange={storeActiveSetupDraft}
+      onDefer={(currentDraft) => {
+        storeSetupDraft({ ...currentDraft, deferred: true });
+        focusResume.current = true;
+        setDraft(currentDraft);
+        setDeferred(true);
+      }}
+      onComplete={() => {
+        storeSetupDraft(null);
+        setGateState({ status: 'complete', profileData: null, message: '' });
+      }}
     />
   );
 }

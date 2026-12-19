@@ -1,5 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import SquatPage from './SquatPage';
 
@@ -83,6 +84,32 @@ describe('Squat workout presets', () => {
     expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('15')).toBeInTheDocument();
     expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('45 sec')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Increase Reps per Set' })).not.toBeInTheDocument();
+  });
+
+  test('lets keyboard users tab from the selected Muscles tab into its panel', () => {
+    render(<SquatPage />);
+    const overview = screen.getByRole('tab', { name: 'Overview' });
+    const muscles = screen.getByRole('tab', { name: 'Muscles' });
+    overview.focus();
+    fireEvent.keyDown(overview, { key: 'ArrowRight' });
+
+    expect(muscles).toHaveFocus();
+    expect(muscles).toHaveAttribute('aria-selected', 'true');
+    userEvent.tab();
+    const panel = screen.getByRole('tabpanel', { name: 'Muscles' });
+    expect(panel).toHaveFocus();
+    expect(within(panel).getByRole('heading', { name: 'Muscles Worked' })).toBeInTheDocument();
+  });
+
+  test('keeps the demonstration in workout setup and ahead of Start Workout when changing tabs', () => {
+    render(<SquatPage />);
+    const workout = screen.getByRole('region', { name: 'Set Your Workout' });
+    const demo = within(workout).getByRole('button', { name: 'Watch Demonstration' });
+    const start = within(workout).getByRole('button', { name: 'Start Workout' });
+
+    expect(demo.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Muscles' }));
+    expect(screen.getByRole('button', { name: 'Watch Demonstration' })).toBe(demo);
   });
 
   test('the compact preset picker updates the same settings used to start the workout', () => {

@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import axios from 'axios';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { apiUrl } from '../services/apiConfig';
 import poseFitLogo from '../images/PoseFit Logo.png';
 import './Navbar.css';
@@ -21,7 +21,7 @@ function getStoredUser() {
   }
 }
 
-export default function Navbar({ activeItem, onLogoutRequest, matchNestedRoutes = true }) {
+export default function Navbar({ activeItem, activeItemTo, onLogoutRequest, matchNestedRoutes = true }) {
   const navigate = useNavigate();
   const location = useLocation();
   const navigationId = useId();
@@ -153,11 +153,21 @@ export default function Navbar({ activeItem, onLogoutRequest, matchNestedRoutes 
           className={`top-navbar__links${navigationOpen ? ' top-navbar__links--open' : ''}`}
           aria-label="Primary navigation"
         >
-          {navigationItems.map((item) => (
+          {navigationItems.map((item) => activeItemTo && activeItem === item.label ? (
+            <Link
+              key={item.label}
+              to={activeItemTo}
+              aria-current="location"
+              className="top-navbar__link top-navbar__link--active"
+              onClick={(event) => handleNavigation(event, item.path)}
+            >
+              {item.label}
+            </Link>
+          ) : (
             <NavLink
               key={item.label}
               to={item.path}
-              end={!matchNestedRoutes}
+              end={!matchNestedRoutes || Boolean(activeItemTo)}
               onClick={(event) => handleNavigation(event, item.path)}
               className={({ isActive }) => `top-navbar__link${isActive || activeItem === item.label ? ' top-navbar__link--active' : ''}`}
             >

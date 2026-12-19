@@ -35,6 +35,7 @@ export default function RouteAccessibility({ children }) {
     previousPath.current = pathname;
     const trigger = keyboardTrigger.current;
     if (!pageChanged || !trigger) return undefined;
+    if (trigger.hasAttribute('data-preserve-route-focus') && document.activeElement === trigger) return undefined;
 
     let frame = null;
     let destination = null;

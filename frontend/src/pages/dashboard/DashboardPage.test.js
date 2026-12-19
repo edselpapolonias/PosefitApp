@@ -47,10 +47,35 @@ test('renders real statistics and a workout-plan empty state without fake exerci
   expect(screen.getByText('No recent workouts yet')).toBeInTheDocument();
   expect(screen.getByText('Complete your first workout and it will appear here.')).toBeInTheDocument();
   const planCard = screen.getByRole('complementary', { name: 'Workout plan' });
+  expect(screen.getByRole('region', { name: 'Current Login Streak' })).toBeInTheDocument();
   expect(within(planCard).getByRole('heading', { name: 'No Active Plan' })).toBeInTheDocument();
   expect(within(planCard).getByRole('link', { name: /Browse Workout Plans/ })).toHaveAttribute('href', '/workout-plans');
   expect(within(planCard).queryByText(/Squat|Push-up|Plank|Lunge|Leg Raise/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Calories Burned|kcal/)).not.toBeInTheDocument();
+});
+
+test('puts a single exercise next to workout plans for a first workout', async () => {
+  getDashboard.mockResolvedValue({ ...data, workoutsCompleted: 0, recentWorkouts: [] });
+  render(<DashboardPage />);
+
+  const planCard = screen.getByRole('complementary', { name: 'Workout plan' });
+  expect(await within(planCard).findByRole('heading', { name: 'Start your first workout' })).toBeInTheDocument();
+  expect(within(planCard).getByRole('link', { name: 'Choose an exercise' })).toHaveAttribute('href', '/exercises');
+  expect(within(planCard).getByRole('link', { name: 'Browse Workout Plans' })).toHaveAttribute('href', '/workout-plans');
+  expect(screen.queryByRole('link', { name: 'Browse exercises' })).not.toBeInTheDocument();
+});
+
+test('makes each full date and login status available in the streak calendar', async () => {
+  getDashboard.mockResolvedValue(data);
+  render(<DashboardPage />);
+
+  const streak = within(screen.getByRole('region', { name: 'Login Streak', exact: true }));
+  const calendar = await streak.findByRole('list', { name: 'Daily logins this week' });
+  const days = within(calendar).getAllByRole('listitem');
+  expect(days).toHaveLength(7);
+  expect(within(days[0]).getByText('Monday, September 7, logged in')).toBeInTheDocument();
+  expect(within(days[1]).getByText('Tuesday, September 8, logged in')).toBeInTheDocument();
+  expect(within(days[6]).getByText('Sunday, September 13, no login recorded')).toBeInTheDocument();
 });
 
 test('shows at most three real recent sessions with exact summary links and no calories', async () => {
@@ -118,28 +143,35 @@ test('shows every exercise from the plan definition for the workout scheduled on
   expect(within(card).queryByRole('button', { name: 'Next workout plan' })).not.toBeInTheDocument();
 });
 
-test('uses a stable carousel for same-day plans and reflects completed and in-progress states', async () => {
+test.each([
+  ['in progress', { inProgress: true }, 'In progress'],
+  ['due today', {}, 'Due today'],
+])('leads with the workout %s when another same-day workout is completed', async (_status, options, statusLabel) => {
   getDashboard.mockResolvedValue({
     ...data,
     activePlans: [
       activePlan('beginner-full-body', data.today, { completed: true }),
-      activePlan('core-upper-body', data.today, { inProgress: true }),
+      activePlan('core-upper-body', data.today, options),
     ],
   });
   render(<DashboardPage />);
 
-  await screen.findByText('1 / 2');
+  const picker = await screen.findByRole('group', { name: "Today's workout plans" });
   const card = screen.getByRole('complementary', { name: 'Workout plan' });
-  expect(within(card).getByText('1 / 2')).toBeInTheDocument();
-  expect(within(card).getByText('Completed')).toBeInTheDocument();
-  expect(within(card).getByRole('link', { name: 'View Workout' })).toHaveAttribute('href', '/workout-plans/beginner-full-body?workout=week-1-monday');
-
-  fireEvent.click(within(card).getByRole('button', { name: 'Next workout plan' }));
-  expect(within(card).getByText('2 / 2')).toBeInTheDocument();
+  const [actionable, completed] = within(picker).getAllByRole('button');
+  expect(actionable).toHaveAccessibleName(`Core & Upper Body ${statusLabel}`);
+  expect(actionable).toHaveAttribute('aria-pressed', 'true');
+  expect(completed).toHaveAccessibleName('Beginner Full Body Completed');
+  expect(completed).toHaveAttribute('aria-pressed', 'false');
   expect(within(card).getByRole('heading', { name: 'Core & Upper Body' })).toBeInTheDocument();
-  expect(within(card).getByText('In Progress')).toBeInTheDocument();
   expect(within(card).getByText('Leg Raise')).toBeInTheDocument();
   expect(within(card).getByRole('link', { name: 'View Workout' })).toHaveAttribute('href', '/workout-plans/core-upper-body?workout=core-upper-week-1-monday');
+
+  fireEvent.click(completed);
+  expect(completed).toHaveAttribute('aria-pressed', 'true');
+  expect(actionable).toHaveAttribute('aria-pressed', 'false');
+  expect(within(card).getByRole('heading', { name: 'Beginner Full Body' })).toBeInTheDocument();
+  expect(within(card).getByRole('link', { name: 'View Workout' })).toHaveAttribute('href', '/workout-plans/beginner-full-body?workout=week-1-monday');
 });
 
 test('shows the earlier available workout when a scheduled workout depends on it', async () => {
@@ -231,10 +263,21 @@ test('shows loading placeholders and distinguishes missing accuracy from recorde
 });
 
 test('handles backend errors and retries without fabricated zero metrics', async () => {
-  getDashboard.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(data);
+  let finishRetry;
+  getDashboard.mockRejectedValueOnce(new Error('offline'))
+    .mockImplementationOnce(() => new Promise((resolve) => { finishRetry = resolve; }));
   render(<DashboardPage />);
   expect(await screen.findByRole('alert')).toHaveTextContent('couldn’t load');
+  expect(screen.queryByRole('list', { name: 'Daily logins this week' })).not.toBeInTheDocument();
   expect(screen.getAllByText('Unavailable')).toHaveLength(4);
-  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-  expect(await screen.findByRole('heading', { name: /Welcome Back, Alex/ })).toBeInTheDocument();
+  const retry = screen.getByRole('button', { name: 'Retry' });
+  retry.focus();
+  fireEvent.click(retry);
+  expect(retry).toHaveFocus();
+  expect(retry).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(retry);
+  finishRetry(data);
+  expect(await screen.findByRole('heading', { name: /Welcome Back, Alex/ })).toHaveFocus();
+  expect(screen.getByText('Dashboard updated.')).toHaveAttribute('role', 'status');
+  expect(getDashboard).toHaveBeenCalledTimes(2);
 });

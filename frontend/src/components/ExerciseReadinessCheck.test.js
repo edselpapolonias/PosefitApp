@@ -118,6 +118,27 @@ test('shows camera permission recovery outside the preview and supports retry an
   await waitFor(() => expect(startButton).toHaveFocus());
 });
 
+test('cancels the native readiness dialog during a pending request and releases a late camera stream', async () => {
+  let allowCamera;
+  navigator.mediaDevices.getUserMedia.mockReturnValue(new Promise((resolve) => { allowCamera = resolve; }));
+  const { onReady } = renderReadiness();
+  const startButton = screen.getByRole('button', { name: 'Start Session' });
+  fireEvent.click(startButton);
+
+  const dialog = screen.getByRole('dialog', { name: 'Exercise readiness check' });
+  expect(dialog).toHaveAttribute('open');
+  expect(screen.getByRole('heading', { name: 'Exercise readiness check' })).toHaveFocus();
+  await waitFor(() => expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalled());
+  fireEvent(dialog, new Event('cancel', { cancelable: true }));
+
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  await waitFor(() => expect(startButton).toHaveFocus());
+  const track = { stop: jest.fn() };
+  allowCamera({ getTracks: () => [track] });
+  await waitFor(() => expect(track.stop).toHaveBeenCalledTimes(1));
+  expect(onReady).not.toHaveBeenCalled();
+});
+
 test('starts the existing session only after model loading and stable full-body visibility', async () => {
   const track = { stop: jest.fn() };
   navigator.mediaDevices.getUserMedia.mockResolvedValue({

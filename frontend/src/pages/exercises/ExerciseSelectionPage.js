@@ -53,23 +53,29 @@ export default function ExerciseSelectionPage() {
   const searchRef = useRef(null);
   const activeFilter = filters.find((filter) => filter.key === searchParams.get('category')) || filters[0];
   const searchTerm = searchParams.get('q') || '';
-  const normalizedSearch = searchTerm.trim().toLowerCase();
+  const query = searchTerm.trim();
+  const normalizedSearch = query.toLowerCase();
   const visibleExercises = exercises.filter((exercise) => (
-    (!activeFilter.key || exercise.category === activeFilter.label) && exercise.name.toLowerCase().includes(normalizedSearch)
+    (!activeFilter.key || exercise.category === activeFilter.label) &&
+    [exercise.name, ...exercise.muscles].some((term) => term.toLowerCase().includes(normalizedSearch))
   ));
+  const resultCount = visibleExercises.length;
+  const resultLabel = resultCount === 1 ? 'exercise' : 'exercises';
+  const categoryContext = activeFilter.key ? ` in ${activeFilter.label}` : '';
+  const queryContext = query ? ` for “${query}”` : '';
 
   const updateFilter = (key, value) => {
     const params = new URLSearchParams(searchParams);
     if (value) params.set(key, value);
     else params.delete(key);
-    setSearchParams(params, { replace: true, preventScrollReset: true });
+    setSearchParams(params, { replace: true, preventScrollReset: true, flushSync: true });
   };
 
   const clearFilters = () => {
     const params = new URLSearchParams(searchParams);
     params.delete('category');
     params.delete('q');
-    setSearchParams(params, { replace: true, preventScrollReset: true });
+    setSearchParams(params, { replace: true, preventScrollReset: true, flushSync: true });
     searchRef.current?.focus();
   };
 
@@ -101,12 +107,22 @@ export default function ExerciseSelectionPage() {
           </div>
           <label className="exercise-search">
             <i className="fa-solid fa-magnifying-glass" aria-hidden="true" />
-            <span className="sr-only">Search exercises</span>
-            <input ref={searchRef} type="search" value={searchTerm} onChange={(event) => updateFilter('q', event.target.value)} placeholder="Search exercises..." />
+            <span className="sr-only">Search exercises by name or muscle</span>
+            <input ref={searchRef} type="search" value={searchTerm} onChange={(event) => updateFilter('q', event.target.value)} placeholder="Search by exercise or muscle" />
           </label>
         </section>
 
-        {visibleExercises.length ? (
+        <div className={resultCount ? 'sr-only' : 'exercise-page__empty'}>
+          <p role="status" aria-atomic="true">
+            {resultCount
+              ? `${resultCount} ${resultLabel} found${categoryContext}${queryContext}.`
+              : 'No exercises match these filters.'}
+          </p>
+          {resultCount === 0 && (
+            <button className="exercise-page__clear-filters" type="button" onClick={clearFilters}>Clear filters</button>
+          )}
+        </div>
+        {resultCount > 0 && (
           <section className="exercise-grid" aria-label="Available exercises">
             {visibleExercises.map((exercise) => (
               <article className={`exercise-card exercise-card--${exercise.tone} exercise-card--${exercise.id}`} key={exercise.id}>
@@ -130,11 +146,6 @@ export default function ExerciseSelectionPage() {
               </article>
             ))}
           </section>
-        ) : (
-          <div className="exercise-page__empty">
-            <p role="status">No exercises match these filters.</p>
-            <button className="exercise-page__clear-filters" type="button" onClick={clearFilters}>Clear filters</button>
-          </div>
         )}
       </main>
     </div>

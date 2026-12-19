@@ -412,6 +412,25 @@
   background: linear-gradient(90deg, #df460b, #ed5815);
 }
 
+.camera-session--squat .camera-session__start-button {
+  min-height: 48px;
+  background: var(--posefit-action);
+  box-shadow: none;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.camera-session--squat .camera-session__start-button:hover,
+.camera-session--squat .camera-session__start-button:focus-visible {
+  background: var(--posefit-action-hover);
+}
+
+.camera-session--squat .camera-session__start-button:focus-visible,
+.camera-session--squat .camera-session__end-button:focus-visible {
+  outline: 2px solid var(--posefit-action);
+  outline-offset: 3px;
+}
+
 .camera-session__insight-card {
   box-shadow: 0 5px 16px rgba(26, 35, 51, 0.05);
 }
@@ -442,6 +461,20 @@
   color: #ffffff;
   background: #d93d43;
   border-color: #d93d43;
+}
+
+.camera-session--squat .camera-session__end-button {
+  flex-shrink: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #a32932;
+}
+
+.camera-session--squat .camera-session__end-button:hover,
+.camera-session--squat .camera-session__end-button:focus-visible {
+  color: #fff;
+  background: #a32932;
+  border-color: #a32932;
 }
 
 .camera-session--configuration-error {

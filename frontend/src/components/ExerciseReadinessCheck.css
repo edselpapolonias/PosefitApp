@@ -6,17 +6,32 @@
 }
 
 .exercise-readiness {
-  position: absolute;
-  inset: 0;
-  z-index: 70;
-  padding: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
+  width: min(440px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  margin: auto;
+  padding: 0;
   overflow-y: auto;
   color: #172033;
   font-family: 'Poppins', sans-serif;
-  background: linear-gradient(90deg, rgba(9, 16, 28, .94) 0%, rgba(9, 16, 28, .82) 52%, rgba(9, 16, 28, .32) 100%);
+  background: #fff;
+  border: 1px solid #e0e5eb;
+  border-radius: 14px;
+  box-shadow: 0 18px 50px rgba(5, 12, 24, .28);
+}
+
+.exercise-readiness::backdrop {
+  background: rgba(9, 16, 28, .72);
+}
+
+.exercise-readiness--positioning::backdrop {
+  background: rgba(9, 16, 28, .12);
+}
+
+@media (min-width: 901px) {
+  .exercise-readiness--positioning {
+    width: min(360px, 33vw);
+    margin-inline: clamp(12px, 3vw, 40px) auto;
+  }
 }
 
 .camera-session__camera:has(> .exercise-readiness) .camera-session__prestart {
@@ -46,12 +61,7 @@
 }
 
 .exercise-readiness__panel {
-  width: min(100%, 440px);
   padding: 24px;
-  background: #fff;
-  border: 1px solid #e0e5eb;
-  border-radius: 14px;
-  box-shadow: 0 18px 50px rgba(5, 12, 24, .28);
 }
 
 .exercise-readiness__heading {
@@ -246,7 +256,7 @@
 }
 
 .exercise-readiness__actions button:focus-visible {
-  outline: 3px solid rgba(244, 81, 10, .22);
+  outline: 2px solid var(--posefit-action);
   outline-offset: 2px;
 }
 
@@ -255,14 +265,7 @@
 }
 
 @media (max-width: 720px) {
-  .exercise-readiness {
-    padding: 12px;
-    align-items: flex-start;
-    background: rgba(9, 16, 28, .88);
-  }
-
   .exercise-readiness__panel {
-    margin: auto;
     padding: 20px;
   }
 }

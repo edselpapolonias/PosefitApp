@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import Navbar from '../../components/Navbar';
 import { getHistorySession } from '../../services/historyService';
@@ -160,6 +160,12 @@ function FeedbackSummary({ session }) {
 }
 
 function SetBreakdown({ session, presentation }) {
+  const invalidCounts = presentation.isTimeBased ? [] : presentation.setResults.map((set) => {
+    const count = validNumber(set.badReps);
+    return Number.isInteger(count) && count >= 0 ? count : null;
+  });
+  const showInvalid = invalidCounts.some((count) => count !== null);
+
   const setAccuracy = (set) => {
     const savedAccuracy = validNumber(set.accuracy);
     if (savedAccuracy !== null) return Math.max(0, Math.min(100, Math.round(savedAccuracy)));
@@ -196,11 +202,12 @@ function SetBreakdown({ session, presentation }) {
       <header><h2>Set Breakdown</h2><p>Saved results by set</p></header>
       {presentation.setResults.length ? (
         <div className="history-breakdown-scroll">
-          <table className="set-breakdown-table" aria-label="Set breakdown">
+          <table className={`set-breakdown-table${showInvalid ? ' history-breakdown-with-invalid' : ''}`} aria-label="Set breakdown">
             <thead>
               <tr>
                 <th scope="col">Set</th>
                 <th scope="col" className="set-breakdown-table__value">{presentation.isTimeBased ? 'Time (Goal)' : 'Reps (Goal)'}</th>
+                {showInvalid && <th scope="col" className="set-breakdown-table__value">Invalid</th>}
                 <th scope="col" className="set-breakdown-table__value">Accuracy</th>
                 <th scope="col">Result</th>
               </tr>
@@ -211,6 +218,7 @@ function SetBreakdown({ session, presentation }) {
                 <tr key={set.setNum || index}>
                   <td className="set-breakdown-table__set">{set.setNum || index + 1}</td>
                   <td className="set-breakdown-table__value">{setValue(set)}</td>
+                  {showInvalid && <td className="set-breakdown-table__value">{invalidCounts[index] ?? 'Not recorded'}</td>}
                   <td className={`set-breakdown-table__value${result ? ` is-${result.tone}` : ''}`}>{result ? `${result.accuracy}%` : '—'}</td>
                   <td><span className={`set-breakdown-table__result history-breakdown-result history-breakdown-result--${result?.tone || 'neutral'}`}>{result?.label || 'No data'}</span></td>
                 </tr>
@@ -226,43 +234,73 @@ function SetBreakdown({ session, presentation }) {
 export default function HistorySessionSummaryPage() {
   const { sessionId } = useParams();
   const location = useLocation();
-  const [session, setSession] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [request, setRequest] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const stateHeading = useRef(null);
+  const summaryHeading = useRef(null);
+  const restoreSummaryFocus = useRef(null);
+  const current = request && request.sessionId === sessionId && request.attempt === attempt ? request : null;
+  const session = current?.session;
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
-    setError('');
     getHistorySession(sessionId, controller.signal)
-      .then((result) => {
-        if (!result) throw new Error('Session unavailable');
-        setSession(result);
+      .then((session) => {
+        if (!controller.signal.aborted) setRequest({ sessionId, attempt, session, missing: !session });
       })
       .catch((failure) => {
-        if (failure.code !== 'ERR_CANCELED') {
-          setError(failure.response?.status === 404
-            ? 'This completed workout session could not be found.'
-            : 'We couldn’t load this workout summary. Please try again.');
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (controller.signal.aborted || failure.code === 'ERR_CANCELED') return;
+        const status = failure.response?.status;
+        setRequest({
+          sessionId,
+          attempt,
+          missing: status === 404,
+          canRetry: status == null || status === 408 || status === 429 || status >= 500,
+        });
       });
     return () => controller.abort();
-  }, [sessionId]);
+  }, [sessionId, attempt]);
+
+  useLayoutEffect(() => {
+    if (session && restoreSummaryFocus.current === sessionId) {
+      restoreSummaryFocus.current = null;
+      if (document.activeElement === document.body) summaryHeading.current?.focus();
+    }
+  }, [session, sessionId]);
 
   const backState = location.state?.history ? { history: location.state.history } : undefined;
   const backTo = location.state?.backTo || '/history';
   const backLabel = location.state?.backLabel || 'Back to History';
+  const fromProgress = typeof backTo === 'string' && backTo.split(/[?#]/, 1)[0] === '/progress';
+  const navbarProps = fromProgress
+    ? { activeItem: 'Progress', activeItemTo: backTo }
+    : { activeItem: 'History' };
   const presentation = useMemo(() => session ? sessionPresentation(session) : null, [session]);
 
-  if (loading || error || !session) {
+  if (!session) {
+    const title = current ? 'Session summary unavailable' : 'Loading session summary…';
+    const message = current?.missing
+      ? 'This completed workout session could not be found.'
+      : current ? 'We couldn’t load this workout summary.' : 'Retrieving the saved workout result.';
     return (
       <div className="history-session-page">
-        <Navbar activeItem="History" />
+        <Navbar {...navbarProps} />
         <main className="history-session-state">
-          {loading ? <><span className="history-session-spinner" /><h1>Loading session summary…</h1><p>Retrieving the saved workout result.</p></> : <><span className="history-session-state__icon"><i className="fa-solid fa-file-circle-xmark" /></span><h1>Session summary unavailable</h1><p>{error}</p><Link to={backTo} state={backState}>{backLabel}</Link></>}
+          {current ? (
+            <span className="history-session-state__icon" aria-hidden="true"><i className="fa-solid fa-file-circle-xmark" /></span>
+          ) : <span className="history-session-spinner" aria-hidden="true" />}
+          <h1 ref={stateHeading} tabIndex={-1}>{title}</h1>
+          <p role={current ? 'alert' : 'status'}>{message}</p>
+          <div className="history-session-state__actions">
+            {current?.canRetry && (
+              <button type="button" onClick={() => {
+                restoreSummaryFocus.current = sessionId;
+                stateHeading.current?.focus();
+                setAttempt((value) => value + 1);
+              }}>Retry</button>
+            )}
+            <Link to={backTo} state={backState}>{backLabel}</Link>
+          </div>
         </main>
       </div>
     );
@@ -282,12 +320,12 @@ export default function HistorySessionSummaryPage() {
 
   return (
     <div className="history-session-page">
-      <Navbar activeItem="History" />
+      <Navbar {...navbarProps} />
       <main className="history-session-main">
         <Link className="history-session-back" to={backTo} state={backState}><i className="fa-solid fa-arrow-left" aria-hidden="true" />{backLabel}</Link>
 
         <header className="history-session-header">
-          <div><h1>Session Summary</h1><p>Here’s a summary of your completed workout session.</p></div>
+          <div><h1 ref={summaryHeading} tabIndex={-1}>Session Summary</h1><p>Here’s a summary of your completed workout session.</p></div>
           <section className="history-session-info" aria-label="Session information">
             <div><i className="fa-regular fa-calendar" aria-hidden="true" /><strong>{completedAt.date}{completedAt.time ? ` · ${completedAt.time}` : ''}</strong></div>
             <div><span><img src={icon} alt="" /></span><strong>{session.exerciseName}</strong></div>
