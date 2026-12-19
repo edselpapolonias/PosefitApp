@@ -137,6 +137,8 @@ test('renders real all-time metrics, the workout table, and the available histor
   expect(screen.getAllByText('11:20 min')).toHaveLength(2);
 
   const table = screen.getByRole('table');
+  const stats = screen.getByRole('region', { name: 'All-time workout statistics' });
+  expect(stats.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(within(table).getAllByRole('columnheader').map((heading) => heading.textContent)).toEqual([
     'Date & Time', 'Exercise', 'Plan', 'Duration', 'Accuracy', 'Result', 'Action',
   ]);
@@ -144,6 +146,7 @@ test('renders real all-time metrics, the workout table, and the available histor
   expect(screen.getByRole('button', { name: 'By Exercise' })).toBeEnabled();
   expect(screen.getByRole('link', { name: 'View Summary' })).toHaveAttribute('href', '/history/session/squat-1');
   expect(screen.getByText('Recent Achievements')).toBeInTheDocument();
+  expect(within(stats).getByRole('heading', { name: 'Longest Login Streak' })).toBeInTheDocument();
   expect(screen.getByText('Longest Workout')).toBeInTheDocument();
   expect(screen.queryByText('Consistency is progress!')).not.toBeInTheDocument();
 });
@@ -154,8 +157,9 @@ test('shows real plan instances without turning By Plan into the workouts table'
 
   fireEvent.click(screen.getByRole('button', { name: 'By Plan' }));
 
-  expect(screen.getByRole('heading', { name: 'Workout Plan History' })).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'Beginner Full Body' })).toBeInTheDocument();
+  expect(screen.getAllByRole('heading', { level: 1 })).toEqual([screen.getByRole('heading', { name: 'Workout History' })]);
+  expect(screen.getByRole('heading', { name: 'Workout Plan History', level: 2 })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Beginner Full Body', level: 3 })).toBeInTheDocument();
   expect(screen.getByText('5 / 12 Workouts Completed')).toBeInTheDocument();
   expect(screen.getByText('42%')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /View History/ })).toHaveAttribute('href', '/history/plan/41');
@@ -179,17 +183,30 @@ test('opens By Exercise and renders the prototype master-detail exercise dashboa
 
   fireEvent.click(screen.getByRole('button', { name: 'By Exercise' }));
 
-  expect(await screen.findByRole('heading', { name: 'Exercises' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Exercises', level: 2 })).toBeInTheDocument();
+  expect(screen.getAllByRole('heading', { level: 1 })).toEqual([screen.getByRole('heading', { name: 'Workout History' })]);
+  expect(screen.getByRole('heading', { name: 'Squat', level: 2 })).toBeInTheDocument();
   expect(getExerciseHistoryOverview).toHaveBeenCalledWith(expect.any(AbortSignal));
   expect(getExerciseHistory).toHaveBeenCalledWith('squat', { page: 1, signal: expect.any(AbortSignal) });
   expect(screen.getByRole('button', { name: /Squat.*2 sessions/ })).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByRole('button', { name: /Push-up.*1 session/ })).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'Form Accuracy Trend' })).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'Workout Frequency' })).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'Personal Bests' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Form Accuracy Trend', level: 3 })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Workout Frequency', level: 3 })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Personal Bests', level: 3 })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /View Form Guide/i })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Start Squat/i })).not.toBeInTheDocument();
   expect(screen.queryByText('Sit-up')).not.toBeInTheDocument();
+
+  const exerciseSearch = screen.getByRole('textbox', { name: 'Search exercises' });
+  fireEvent.change(exerciseSearch, { target: { value: 'no match' } });
+  expect(screen.getByRole('status')).toHaveTextContent('No matching exercises');
+  expect(screen.getByText(/Showing Squat history/)).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Recent Squat Sessions' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+  expect(exerciseSearch).toHaveValue('');
+  expect(exerciseSearch).toHaveFocus();
+  expect(screen.getByRole('button', { name: /Squat.*2 sessions/ })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.queryByText(/Showing Squat history/)).not.toBeInTheDocument();
 });
 
 test('renders one exercise lifetime summary and links exact sessions to the existing summary', async () => {

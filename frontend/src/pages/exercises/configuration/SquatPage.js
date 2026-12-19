@@ -46,10 +46,6 @@ const squatExercise = {
     { name: 'Core', role: 'Stabilizes your body and helps maintain proper posture throughout the movement.', type: 'Secondary', image: coreAnatomy, crop: 'core' },
   ],
   tip: 'Focus on proper form over speed. Keep your chest up, knees tracking naturally, and go as low as you can while maintaining control.',
-  motivation: {
-    title: 'Stronger Legs, A Stronger You',
-    text: 'Squats build key lower-body muscles that improve everyday movement, balance, and athletic performance.',
-  },
 };
 
 export default function SquatPage() {

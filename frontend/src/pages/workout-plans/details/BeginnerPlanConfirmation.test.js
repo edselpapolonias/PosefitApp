@@ -8,7 +8,11 @@ jest.mock('../../../services/workoutPlanService', () => ({
   fetchActiveWorkoutPlan: () => Promise.resolve(null),
   startBeginnerPlan: (...args) => mockStart(...args), endWorkoutPlan: () => Promise.resolve(),
 }));
-jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }), { virtual: true });
+jest.mock('react-router-dom', () => ({
+  Link: ({ to, children, ...props }) => <a href={typeof to === 'string' ? to : to.search} {...props}>{children}</a>,
+  useLocation: () => ({ search: '', key: 'test-location' }),
+  useNavigate: () => jest.fn(),
+}), { virtual: true });
 jest.mock('../../../components/Navbar', () => () => null);
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
@@ -17,7 +21,7 @@ beforeAll(() => {
 
 test.each(['Cancel', 'Close confirmation', 'Escape', 'backdrop'])('%s cancels without activation and restores focus', async (method) => {
   render(<BeginnerFullBodyDetails />);
-  const trigger = screen.getByRole('button', { name: 'Start This Plan' });
+  const trigger = await screen.findByRole('button', { name: 'Start This Plan' });
   trigger.focus(); fireEvent.click(trigger);
   const dialog = screen.getByRole('dialog', { name: 'Start Beginner Full Body?' });
   expect(dialog).toHaveTextContent('3 Days/Week');
@@ -35,7 +39,7 @@ test('only persists on confirmation, disables duplicate submits, and permits ret
   let reject;
   mockStart.mockImplementationOnce(() => new Promise((resolve, rejectRequest) => { reject = rejectRequest; }));
   render(<BeginnerFullBodyDetails />);
-  fireEvent.click(screen.getByRole('button', { name: 'Start This Plan' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Start This Plan' }));
   const start = screen.getByRole('button', { name: 'Start Plan' });
   fireEvent.click(start); fireEvent.click(start);
   expect(mockStart).toHaveBeenCalledTimes(1);

@@ -1,5 +1,4 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
 import { getFitnessProfile, saveFitnessProfile, fitnessProfileError } from '../../services/fitnessProfileService';
 import { AffectedAreaPicker, ChoiceCards } from './FitnessProfileControls';
 import {
@@ -228,17 +227,13 @@ function FitnessProfileOnboarding({ initialData, onComplete }) {
 }
 
 export default function FitnessProfileOnboardingGate() {
-  const location = useLocation();
   const [requestVersion, setRequestVersion] = useState(0);
   const [gateState, setGateState] = useState({ status: 'idle', profileData: null, message: '' });
 
   useEffect(() => {
     let active = true;
     let retryTimer;
-    if (location.pathname !== '/dashboard' || !localStorage.getItem('user')) {
-      setGateState({ status: 'idle', profileData: null, message: '' });
-      return () => { active = false; };
-    }
+    if (!localStorage.getItem('user')) return undefined;
 
     setGateState({ status: 'loading', profileData: null, message: '' });
     const loadProfileStatus = (attempt = 0) => {
@@ -265,7 +260,7 @@ export default function FitnessProfileOnboardingGate() {
             profileData: null,
             message: fitnessProfileError(
               requestError,
-              'PoseFit could not verify your fitness profile. Check your connection and try again.',
+              'Check your connection and try again to load your profile.',
             ),
           });
         });
@@ -276,30 +271,26 @@ export default function FitnessProfileOnboardingGate() {
       active = false;
       window.clearTimeout(retryTimer);
     };
-  }, [location.pathname, requestVersion]);
+  }, [requestVersion]);
 
-  if (gateState.status === 'loading') {
-    return (
-      <div className="fitness-onboarding fitness-onboarding--status" role="status" aria-live="polite">
-        <section className="fitness-onboarding__status-modal">
-          <span className="fitness-onboarding__status-icon is-loading" aria-hidden="true"><i className="fa-solid fa-spinner" /></span>
-          <h2>Checking your fitness profile...</h2>
-          <p>Please wait while PoseFit prepares your dashboard.</p>
-        </section>
-      </div>
-    );
+  const checkingProfile = gateState.status === 'loading';
+  if (checkingProfile && requestVersion === 0) {
+    return <p className="fitness-profile-notice__checking" role="status">Checking your fitness profile...</p>;
   }
 
-  if (gateState.status === 'error') {
+  if (checkingProfile || gateState.status === 'error') {
     return (
-      <div className="fitness-onboarding fitness-onboarding--status" role="alert" aria-live="assertive">
-        <section className="fitness-onboarding__status-modal">
-          <span className="fitness-onboarding__status-icon is-error" aria-hidden="true"><i className="fa-solid fa-circle-exclamation" /></span>
-          <h2>Unable to Verify Your Profile</h2>
-          <p>{gateState.message}</p>
-          <button type="button" onClick={() => setRequestVersion((version) => version + 1)}>Try Again</button>
-        </section>
-      </div>
+      <section className="fitness-profile-notice">
+        <div role={checkingProfile ? 'status' : 'alert'}>
+          <h2>{checkingProfile ? 'Checking your fitness profile...' : 'Fitness profile unavailable'}</h2>
+          <p>{checkingProfile ? 'You can keep using your dashboard while we check.' : gateState.message}</p>
+        </div>
+        <button type="button" aria-disabled={checkingProfile} onClick={() => {
+          if (!checkingProfile) setRequestVersion((version) => version + 1);
+        }}>
+          {checkingProfile ? 'Checking…' : 'Retry profile check'}
+        </button>
+      </section>
     );
   }
 

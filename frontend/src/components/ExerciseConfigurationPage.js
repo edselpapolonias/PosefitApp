@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Navbar from './Navbar';
 import WorkoutConfigRow from './WorkoutConfigRow';
@@ -15,28 +15,17 @@ function ExerciseFact({ icon, title, children }) {
 }
 
 function PresetCard({ preset, selected, onSelect, metric }) {
-  const isCustom = preset.id === 'custom';
   return (
     <button
-      className={`squat-preset${selected ? ' squat-preset--selected' : ''}${isCustom ? ' squat-preset--custom' : ''}`}
+      className={`squat-preset${selected ? ' squat-preset--selected' : ''}`}
       type="button"
       aria-pressed={selected}
       onClick={() => onSelect(preset)}
     >
       {selected && <span className="squat-preset__check" aria-hidden="true"><i className="fa-solid fa-check" /></span>}
-      {isCustom ? (
-        <>
-          <span className="squat-preset__custom-icon" aria-hidden="true"><i className="fa-solid fa-gear" /></span>
-          <strong>Custom</strong>
-          <small>Set your own</small>
-        </>
-      ) : (
-        <>
-          <strong>{preset.name}</strong>
-          <b>{preset.sets} × {preset[metric.key]}{metric.presetSuffix || ''}</b>
-          <small>{preset.rest}s rest</small>
-        </>
-      )}
+      <strong>{preset.name}</strong>
+      <b>{preset.sets} × {preset[metric.key]}{metric.presetSuffix || ''}</b>
+      <small>{preset.rest}s rest</small>
     </button>
   );
 }
@@ -149,10 +138,6 @@ function MusclesTab({ exercise }) {
         </div>
       </div>
 
-      <aside className="squat-motivation">
-        <span aria-hidden="true"><i className="fa-solid fa-hand-fist" /></span>
-        <p><strong>{exercise.motivation.title}</strong><small>{exercise.motivation.text}</small></p>
-      </aside>
     </div>
   );
 }
@@ -173,12 +158,18 @@ export default function ExerciseConfigurationPage({ exercise }) {
   const [activeTab, setActiveTab] = useState('overview');
   const [showDemo, setShowDemo] = useState(false);
   const [selectedPreset, setSelectedPreset] = useState(exercise.presets[0].id);
+  const settingsHeading = useRef(null);
+  const settingsHeadingId = `${exercise.id}-workout-settings`;
   const [config, setConfig] = useState({
     sets: exercise.presets[0].sets,
     [metric.key]: exercise.presets[0][metric.key],
     rest: exercise.presets[0].rest,
   });
   const controlsLocked = selectedPreset !== 'custom';
+
+  useLayoutEffect(() => {
+    if (!controlsLocked) settingsHeading.current?.focus({ preventScroll: true });
+  }, [controlsLocked]);
 
   const selectPreset = (preset) => {
     setSelectedPreset(preset.id);
@@ -231,7 +222,7 @@ export default function ExerciseConfigurationPage({ exercise }) {
             <section className="squat-redesign__workout" aria-labelledby={`${exercise.id}-set-workout-title`}>
               <h2 id={`${exercise.id}-set-workout-title`}>Set Your Workout</h2>
               <div className="squat-presets" aria-label="Workout presets">
-                {exercise.presets.map((preset) => (
+                {exercise.presets.filter(({ id }) => id !== 'custom').map((preset) => (
                   <PresetCard key={preset.id} preset={preset} selected={selectedPreset === preset.id} onSelect={selectPreset} metric={metric} />
                 ))}
               </div>
@@ -242,10 +233,19 @@ export default function ExerciseConfigurationPage({ exercise }) {
                 </select>
               </label>
 
-              <div className={`squat-config squat-redesign__config${controlsLocked ? ' squat-redesign__config--locked' : ''}`}>
-                <WorkoutConfigRow icon="fa-layer-group" label="Sets" description="Number of sets you want to perform." value={config.sets} min={1} max={10} step={1} onChange={updateConfig('sets')} disabled={controlsLocked} />
-                <WorkoutConfigRow icon={metric.icon || 'fa-rotate'} label={metric.label} description={metric.description} value={config[metric.key]} suffix={metric.suffix || ''} min={metric.min} max={metric.max} step={metric.step} onChange={updateConfig(metric.key)} disabled={controlsLocked} />
-                <WorkoutConfigRow icon="fa-clock" label="Rest Time" description="Rest time after each set." value={config.rest} suffix=" sec" min={15} max={180} step={15} onChange={updateConfig('rest')} disabled={controlsLocked} />
+              <div className="squat-config squat-redesign__config" role="group" aria-labelledby={settingsHeadingId}>
+                <div className="squat-config__heading">
+                  <h3 id={settingsHeadingId} ref={settingsHeading} tabIndex={-1}>{controlsLocked ? 'Preset settings' : 'Custom settings'}</h3>
+                  {controlsLocked && (
+                    <button type="button" onClick={() => setSelectedPreset('custom')}>
+                      <i className="fa-solid fa-sliders" aria-hidden="true" />
+                      Customize
+                    </button>
+                  )}
+                </div>
+                <WorkoutConfigRow icon="fa-layer-group" label="Sets" description="Number of sets you want to perform." value={config.sets} min={1} max={10} step={1} onChange={updateConfig('sets')} readOnly={controlsLocked} />
+                <WorkoutConfigRow icon={metric.icon || 'fa-rotate'} label={metric.label} description={metric.description} value={config[metric.key]} suffix={metric.suffix || ''} min={metric.min} max={metric.max} step={metric.step} onChange={updateConfig(metric.key)} readOnly={controlsLocked} />
+                <WorkoutConfigRow icon="fa-clock" label="Rest Time" description="Rest time after each set." value={config.rest} suffix=" sec" min={15} max={180} step={15} onChange={updateConfig('rest')} readOnly={controlsLocked} />
               </div>
 
               <ExerciseConsideration exerciseId={exercise.id} />

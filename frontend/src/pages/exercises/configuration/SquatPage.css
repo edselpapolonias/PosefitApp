@@ -207,21 +207,20 @@
 }
 
 .squat-stepper {
-  width: 127px;
-  height: 34px;
+  width: 182px;
   display: grid;
-  grid-template-columns: 35px 1fr 35px;
+  grid-template-columns: 51px minmax(0, 1fr) 51px;
   align-items: center;
-  border: 1px solid #e1e5ea;
-  border-radius: 9px;
-  box-shadow: 0 1px 3px rgba(25, 31, 42, 0.02);
+  border: 1px solid #dce3eb;
+  border-radius: 11px;
 }
 
 .squat-stepper button {
-  height: 100%;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
-  color: #242b36;
-  font-size: 9px;
+  color: #182235;
+  font-size: 13px;
   background: transparent;
   border: 0;
   border-radius: 8px;
@@ -230,8 +229,13 @@
 
 .squat-stepper button:hover:not(:disabled),
 .squat-stepper button:focus-visible {
-  color: #ff5a0a;
+  color: var(--posefit-action);
   background: #fff7f2;
+}
+
+.squat-stepper button:focus-visible {
+  outline: 2px solid var(--posefit-action);
+  outline-offset: -3px;
 }
 
 .squat-stepper button:disabled {
@@ -239,12 +243,18 @@
   cursor: not-allowed;
 }
 
-.squat-stepper output {
-  color: #202631;
-  font-size: 11px;
+.squat-stepper output,
+.squat-config__value {
+  color: #172033;
+  font-size: 15px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   text-align: center;
   white-space: nowrap;
+}
+
+.squat-config__value {
+  justify-self: end;
 }
 
 .squat-reminders {
@@ -546,11 +556,6 @@
     max-width: 145px;
   }
 
-  .squat-stepper {
-    width: 112px;
-    grid-template-columns: 30px 1fr 30px;
-  }
-
   .squat-equipment__grid {
     grid-template-columns: 1fr;
     gap: 14px;
@@ -729,7 +734,7 @@
 
 .squat-presets {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 9px;
 }
 
@@ -802,32 +807,6 @@
   border-radius: 50%;
 }
 
-.squat-preset--custom {
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-}
-
-.squat-preset--custom strong {
-  max-width: 100%;
-  margin-top: 4px;
-}
-
-.squat-preset--custom small {
-  margin-top: 3px;
-}
-
-.squat-preset__custom-icon {
-  width: 43px;
-  height: 43px;
-  display: grid;
-  place-items: center;
-  color: #122038;
-  font-size: 24px;
-  background: #f4f7fb;
-  border-radius: 50%;
-}
-
 .squat-redesign__config {
   margin: 18px -17px 0;
   border-right: 0;
@@ -836,11 +815,59 @@
   border-radius: 0;
 }
 
-.squat-page--configuration .squat-config__row {
-  min-height: 73px;
+.squat-config__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
   margin: 0 25px;
-  grid-template-columns: 46px minmax(0, 1fr) 182px;
+  padding: 8px 0;
+  min-height: 60px;
+  border-bottom: 1px solid #e8ebef;
+}
+
+.squat-config__heading h3 {
+  margin: 0;
+  color: #172033;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.squat-config__heading button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  color: var(--posefit-action);
+  background: #fff;
+  border: 1px solid #d8bdad;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.squat-config__heading button:hover {
+  background: #fff4ed;
+}
+
+.squat-config__heading :is(button, h3):focus-visible {
+  outline: 2px solid var(--posefit-action);
+  outline-offset: 2px;
+}
+
+.squat-page--configuration .squat-config__row {
+  min-height: 52px;
+  margin: 0 25px;
+  grid-template-columns: 46px minmax(0, 1fr) auto;
   gap: 12px;
+}
+
+.squat-page--configuration .squat-config__row--editable {
+  min-height: 73px;
 }
 
 .squat-page--configuration .squat-config__icon {
@@ -861,40 +888,6 @@
 .squat-page--configuration .squat-config__copy small {
   color: #58657b;
   font-size: 12px;
-}
-
-.squat-page--configuration .squat-stepper {
-  width: 182px;
-  height: 45px;
-  grid-template-columns: 51px 1fr 51px;
-  border-color: #dce3eb;
-  border-radius: 11px;
-  box-shadow: none;
-}
-
-.squat-page--configuration .squat-stepper button {
-  color: #182235;
-  font-size: 13px;
-}
-
-.squat-page--configuration .squat-stepper output {
-  color: #172033;
-  font-size: 15px;
-}
-
-.squat-page--configuration .squat-config__row--locked .squat-stepper {
-  background: #f7f8fa;
-  border-color: #e3e7ec;
-}
-
-.squat-page--configuration .squat-config__row--locked .squat-stepper button {
-  color: #aeb5c0;
-  background: transparent;
-  cursor: not-allowed;
-}
-
-.squat-page--configuration .squat-config__row--locked .squat-stepper output {
-  color: #263044;
 }
 
 .squat-redesign__tip {
@@ -971,6 +964,22 @@
   color: #ffffff;
   background: linear-gradient(100deg, #ff5a0a, #ff6514);
   box-shadow: 0 5px 13px rgba(255, 90, 10, 0.16);
+}
+
+@media (min-width: 781px) {
+  .squat-tabs button.is-active {
+    background: var(--posefit-action);
+  }
+
+  .squat-tabs button:focus-visible:not(.is-active) {
+    outline: 2px solid var(--posefit-action);
+    outline-offset: -3px;
+  }
+
+  .squat-tabs button.is-active:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -3px;
+  }
 }
 
 .squat-tab-panel {
@@ -1309,48 +1318,6 @@
   line-height: 1.55;
 }
 
-.squat-motivation {
-  min-height: 92px;
-  margin-top: 17px;
-  padding: 14px 18px;
-  display: grid;
-  grid-template-columns: 62px minmax(0, 1fr);
-  align-items: center;
-  gap: 14px;
-  background: linear-gradient(100deg, #fff8f3, #fff1e7);
-  border-radius: 12px;
-}
-
-.squat-motivation > span {
-  width: 54px;
-  height: 54px;
-  display: grid;
-  place-items: center;
-  color: #ff5a0a;
-  font-size: 25px;
-  background: #fff1e6;
-  border-radius: 50%;
-}
-
-.squat-motivation p {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.squat-motivation strong {
-  color: #172033;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.squat-motivation small {
-  color: #4b5870;
-  font-size: 10.5px;
-  line-height: 1.5;
-}
-
 .squat-redesign__start {
   height: 50px;
   margin: 12px 0 16px;
@@ -1553,10 +1520,11 @@
     margin-left: -12px;
   }
 
+  .squat-config__heading,
+  .squat-page--configuration .squat-config__row { margin-inline: 14px; }
+
   .squat-page--configuration .squat-config__row {
-    min-height: 70px;
-    margin: 0 14px;
-    grid-template-columns: 34px minmax(0, 1fr) 118px;
+    grid-template-columns: 30px minmax(0, 1fr) auto;
     gap: 8px;
   }
 
@@ -1568,10 +1536,9 @@
     font-size: 12px;
   }
 
-  .squat-page--configuration .squat-stepper {
-    width: 118px;
-    height: 42px;
-    grid-template-columns: 35px 1fr 35px;
+  .squat-stepper {
+    width: 154px;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
   }
 
   .squat-redesign__tip {
@@ -1605,6 +1572,15 @@
 }
 
 @media (max-width: 420px) {
+  .squat-page--configuration .squat-config__row--editable {
+    padding: 10px 0;
+    grid-template-columns: 30px minmax(0, 1fr);
+  }
+
+  .squat-stepper {
+    grid-column: 2;
+  }
+
   .exercise-benefits {
     grid-template-columns: 1fr;
     gap: 12px;

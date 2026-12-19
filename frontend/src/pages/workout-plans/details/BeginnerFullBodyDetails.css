@@ -41,19 +41,8 @@
   outline: none;
 }
 
-.beginner-detail-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 315px;
-  align-items: start;
-  gap: 24px;
-}
-
-.beginner-detail-layout__primary,
-.beginner-detail-sidebar {
-  min-width: 0;
-}
-
 .beginner-detail-layout__primary {
+  min-width: 0;
   display: grid;
   gap: 24px;
 }
@@ -73,24 +62,6 @@
   padding: 25px 26px 22px;
   display: flex;
   flex-direction: column;
-}
-
-.beginner-plan-overview__badge {
-  align-self: flex-start;
-  height: 27px;
-  padding: 0 10px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 600;
-  background: linear-gradient(90deg, #ff8a34, #ffad77);
-  border-radius: 5px;
-}
-
-.beginner-plan-overview__badge i {
-  font-size: 11px;
 }
 
 .beginner-plan-overview h1 {
@@ -166,8 +137,7 @@
   object-position: 57% center;
 }
 
-.beginner-exercises-panel,
-.beginner-progression {
+.beginner-exercises-panel {
   padding: 23px 24px;
   background: #fff;
   border: 1px solid #dfe4e9;
@@ -177,10 +147,7 @@
 
 .beginner-exercises-panel h2,
 .beginner-schedule h2,
-.beginner-progression h2,
-.beginner-sidebar-card h2,
-.beginner-reminder-card h2,
-.beginner-help-card h2 {
+.beginner-reminder-card h2 {
   margin: 0;
   font-size: 20px;
   font-weight: 600;
@@ -252,8 +219,7 @@
   padding: 0 1px;
 }
 
-.beginner-schedule > p,
-.beginner-progression > p {
+.beginner-schedule > p {
   margin: 7px 0 17px;
   color: #515a67;
   font-size: 9px;
@@ -355,130 +321,12 @@
   color: #414a57;
 }
 
-.beginner-progression {
-  padding-bottom: 27px;
-}
-
-.beginner-progression > p {
-  margin-bottom: 20px;
-}
-
-.beginner-progression__track {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.beginner-progression__step {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.beginner-progression__icon {
-  width: 55px;
-  height: 55px;
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  color: #ff5a0a;
-  font-size: 20px;
-  background: #fff;
-  border: 1px solid #ffb992;
-  border-radius: 50%;
-}
-
-.beginner-progression__copy {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.beginner-progression__copy strong {
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.beginner-progression__copy small {
-  max-width: 115px;
-  color: #4e5764;
-  font-size: 11px;
-  line-height: 1.55;
-}
-
-.beginner-progression__arrow {
-  flex: 0 0 auto;
-  color: #69717c;
-  font-size: 11px;
-}
-
-.beginner-detail-sidebar {
-  display: grid;
-  gap: 24px;
-}
-
-.beginner-sidebar-card,
-.beginner-reminder-card,
-.beginner-help-card {
+.beginner-reminder-card {
   padding: 21px 20px;
   background: #fff;
   border: 1px solid #dfe4e9;
   border-radius: 10px;
   box-shadow: 0 3px 10px rgba(31, 37, 46, 0.04);
-}
-
-.beginner-sidebar-card > h2 i {
-  margin-right: 5px;
-  color: #9a4c28;
-}
-
-.beginner-about-card > p {
-  margin: 14px 0 21px;
-  color: #343c49;
-  font-size: 14px;
-  line-height: 1.6;
-}
-
-.beginner-about-card__need {
-  padding-top: 18px;
-  border-top: 1px solid #e6e9ed;
-}
-
-.beginner-about-card__need h3 {
-  margin: 0 0 13px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.beginner-about-card__need > div {
-  display: flex;
-  align-items: flex-start;
-  gap: 11px;
-}
-
-.beginner-about-card__need i {
-  margin-top: 2px;
-  color: #29ad55;
-  font-size: 17px;
-}
-
-.beginner-about-card__need span {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.beginner-about-card__need strong {
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.beginner-about-card__need small {
-  color: #565f6c;
-  font-size: 12px;
 }
 
 .beginner-start-button,
@@ -515,6 +363,25 @@
   background: var(--posefit-action-hover);
 }
 
+.beginner-plan-availability {
+  padding: 12px 14px;
+  color: var(--posefit-secondary-text);
+  background: #f7f9fb;
+  border: 1px solid #dce3eb;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.beginner-plan-availability p {
+  margin: 0;
+}
+
+.beginner-plan-availability button {
+  margin-top: 10px;
+  font-size: 14px;
+}
+
 .beginner-start-button:focus-visible {
   outline: 2px solid var(--posefit-action);
   outline-offset: 2px;
@@ -527,39 +394,7 @@
   outline: none;
 }
 
-.beginner-expect-card__list {
-  margin-top: 17px;
-  display: grid;
-  gap: 17px;
-}
-
-.beginner-expect-card__list > div {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-}
-
-.beginner-expect-card__list > div > span {
-  width: 38px;
-  height: 38px;
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  color: #ff6b22;
-  font-size: 15px;
-  background: #fff4ec;
-  border-radius: 50%;
-}
-
-.beginner-expect-card__list p {
-  margin: 0;
-  color: #35404c;
-  font-size: 13px;
-  line-height: 1.55;
-}
-
-.beginner-reminder-card,
-.beginner-help-card {
+.beginner-reminder-card {
   display: flex;
   align-items: flex-start;
   gap: 14px;
@@ -576,39 +411,11 @@
   font-size: 22px;
 }
 
-.beginner-reminder-card p,
-.beginner-help-card p {
+.beginner-reminder-card p {
   margin: 9px 0 0;
   color: #37404c;
   font-size: 9px;
   line-height: 1.65;
-}
-
-.beginner-help-card {
-  color: #682bff;
-  background: linear-gradient(120deg, #faf7ff, #f3edff);
-}
-
-.beginner-help-card > i {
-  font-size: 22px;
-}
-
-.beginner-help-card p {
-  color: #454052;
-}
-
-.beginner-help-card button {
-  margin-top: 13px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  color: #5522e8;
-  font-size: 9px;
-  font-weight: 600;
-  background: transparent;
-  border: 0;
-  cursor: pointer;
 }
 
 .beginner-detail-footer-note {
@@ -634,17 +441,8 @@
 }
 
 @media (max-width: 1120px) {
-  .beginner-detail-layout {
-    grid-template-columns: 1fr;
-  }
 
-  .beginner-detail-sidebar {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: stretch;
-  }
-
-  .beginner-reminder-card,
-  .beginner-help-card {
+  .beginner-reminder-card {
     min-height: 145px;
   }
 }
@@ -677,16 +475,6 @@
   .beginner-day-card__estimate {
     margin-top: 20px;
   }
-
-  .beginner-progression__track {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 22px;
-  }
-
-  .beginner-progression__arrow {
-    display: none;
-  }
 }
 
 @media (max-width: 620px) {
@@ -694,8 +482,7 @@
     padding: 17px 14px 28px;
   }
 
-  .beginner-detail-layout__primary,
-  .beginner-detail-sidebar {
+  .beginner-detail-layout__primary {
     gap: 16px;
   }
 
@@ -718,8 +505,7 @@
     gap: 15px;
   }
 
-  .beginner-exercises-panel,
-  .beginner-progression {
+  .beginner-exercises-panel {
     padding: 20px 16px;
   }
 
@@ -734,17 +520,7 @@
     height: 50px;
   }
 
-  .beginner-progression__track,
-  .beginner-detail-sidebar {
-    grid-template-columns: 1fr;
-  }
-
-  .beginner-progression__copy small {
-    max-width: none;
-  }
-
-  .beginner-reminder-card,
-  .beginner-help-card {
+  .beginner-reminder-card {
     min-height: 0;
   }
 
@@ -778,18 +554,12 @@
   font-size: 12px;
 }
 
-.beginner-full-body-detail-page .beginner-detail-layout {
-  grid-template-columns: minmax(0, 1fr) 336px;
-  gap: 26px;
-}
-
-.beginner-full-body-detail-page .beginner-detail-layout__primary,
-.beginner-full-body-detail-page .beginner-detail-sidebar {
+.beginner-full-body-detail-page .beginner-detail-layout__primary {
   gap: 20px;
 }
 
 .beginner-full-body-detail-page .beginner-plan-overview {
-  min-height: 398px;
+  min-height: 300px;
   grid-template-columns: minmax(0, 61%) minmax(0, 39%);
   background: linear-gradient(120deg, #fffdfb 0%, #fff7f1 58%, #ffefe2 100%);
   border-color: #eadfd8;
@@ -797,22 +567,14 @@
 }
 
 .beginner-full-body-detail-page .beginner-plan-overview__content {
-  padding: 31px 29px 27px;
+  padding: 28px;
+  justify-content: center;
   container-type: inline-size;
   container-name: plan-overview-content;
 }
 
-.beginner-full-body-detail-page .beginner-plan-overview__badge {
-  height: 33px;
-  padding: 0 14px;
-  font-size: 11px;
-  letter-spacing: 0.2px;
-  color: var(--posefit-action);
-  background: #ffebdf;
-}
-
 .beginner-full-body-detail-page .beginner-plan-overview h1 {
-  margin: 16px 0 9px;
+  margin: 0 0 9px;
   color: #111827;
   font-size: clamp(32px, 2.5vw, 35px);
   font-weight: 750;
@@ -870,35 +632,6 @@
   font-size: 12px;
 }
 
-.beginner-plan-overview__quote {
-  min-height: 56px;
-  margin-top: auto;
-  padding: 12px 16px;
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  color: #28364b;
-  font-size: 13px;
-  background: linear-gradient(90deg, #fff0e5, #fff6f1);
-  border-radius: 8px;
-}
-
-.beginner-start-button + .beginner-plan-overview__quote {
-  margin-top: 16px;
-}
-
-.beginner-plan-overview__quote > i {
-  color: #ff5708;
-  font-size: 22px;
-}
-
-.beginner-plan-overview__quote strong {
-  margin-left: auto;
-  color: var(--posefit-action);
-  font-size: 13px;
-  font-weight: 500;
-}
-
 .beginner-full-body-detail-page .beginner-plan-overview__image {
   position: relative;
   background: #f0f6fc;
@@ -915,22 +648,6 @@
 .beginner-full-body-detail-page .beginner-plan-overview__image img {
   object-fit: contain;
   object-position: center bottom;
-}
-
-.beginner-full-body-detail-page .beginner-plan-overview__image > p {
-  position: absolute;
-  z-index: 1;
-  top: 27px;
-  right: 30px;
-  margin: 0;
-  color: #fff;
-  font-family: 'Segoe Print', 'Bradley Hand', cursive;
-  font-size: 29px;
-  font-style: italic;
-  line-height: 1.17;
-  text-align: center;
-  transform: rotate(-5deg);
-  text-shadow: 0 2px 12px rgba(43, 28, 19, 0.25);
 }
 
 .beginner-full-body-detail-page .beginner-exercises-panel {
@@ -954,7 +671,6 @@
   font-weight: 700;
 }
 
-.beginner-section-heading p,
 .beginner-schedule__header p {
   margin: 3px 0 0;
   color: #58708e;
@@ -966,26 +682,28 @@
   font-weight: 650;
 }
 
-.beginner-section-heading button {
-  min-width: 171px;
-  height: 38px;
-  color: #ff5708;
-  font-size: 10px;
+.beginner-section-heading a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 14px;
+  color: var(--posefit-action);
+  font-size: 13px;
   font-weight: 600;
-  background: #fff;
-  border: 1px solid #ff6824;
+  text-decoration: none;
+  border: 1px solid var(--posefit-action);
   border-radius: 7px;
-  cursor: pointer;
 }
 
-.beginner-section-heading button i {
-  margin-left: 7px;
-}
-
-.beginner-section-heading button:hover,
-.beginner-section-heading button:focus-visible {
+.beginner-section-heading a:hover {
   background: #fff4ed;
-  outline: none;
+}
+
+.beginner-section-heading a:focus-visible {
+  outline: 2px solid var(--posefit-action);
+  outline-offset: 2px;
 }
 
 .beginner-full-body-detail-page .beginner-exercises-panel__list {
@@ -1063,6 +781,21 @@
   outline-offset: -2px;
 }
 
+@media (min-width: 781px) {
+  .beginner-week-tabs button.is-active {
+    background: var(--posefit-action);
+  }
+
+  .beginner-week-tabs button:focus-visible {
+    outline: 2px solid #172033;
+    outline-offset: -3px;
+  }
+
+  .beginner-week-tabs button.is-active:focus-visible {
+    outline-color: #fff;
+  }
+}
+
 .beginner-full-body-detail-page .beginner-schedule__grid {
   margin-top: 17px;
   gap: 13px;
@@ -1133,218 +866,11 @@
   background: #f6f8fa;
 }
 
-.beginner-full-body-detail-page .beginner-detail-sidebar {
-  gap: 19px;
-}
-
-.beginner-full-body-detail-page .beginner-sidebar-card,
-.beginner-full-body-detail-page .beginner-help-card {
-  padding: 22px 19px;
-  border-color: #e1e5e9;
-  border-radius: 11px;
-}
-
-.beginner-full-body-detail-page .beginner-sidebar-card > h2,
-.beginner-full-body-detail-page .beginner-help-card h2 {
-  color: #101827;
-  font-size: 21px;
-  font-weight: 700;
-}
-
-.beginner-full-body-detail-page .beginner-sidebar-card > h2 i {
-  color: #ff5708;
-}
-
-.beginner-full-body-detail-page .beginner-about-card > p {
-  color: #43536b;
-  font-size: 14px;
-  line-height: 1.6;
-}
-
 .beginner-full-body-detail-page .beginner-start-button,
 .beginner-full-body-detail-page .beginner-save-button {
   height: 50px;
   font-size: 15px;
   font-weight: 600;
-}
-
-.beginner-full-body-detail-page .beginner-expect-card {
-  background: linear-gradient(135deg, #fff, #fff7f1);
-}
-
-.beginner-full-body-detail-page .beginner-expect-card__list {
-  gap: 12px;
-}
-
-.beginner-full-body-detail-page .beginner-expect-card__list > div > span {
-  width: 37px;
-  height: 37px;
-}
-
-.beginner-motivation-card {
-  min-height: 198px;
-  position: relative;
-  overflow: hidden;
-  padding: 26px 22px;
-  background: linear-gradient(145deg, #fffaf6, #fff2e9);
-  border-radius: 11px;
-}
-
-.beginner-motivation-card p {
-  position: relative;
-  z-index: 2;
-  margin: 0;
-  color: #102039;
-  font-family: 'Segoe Print', 'Bradley Hand', cursive;
-  font-size: 19px;
-  font-style: italic;
-  font-weight: 700;
-  line-height: 1.25;
-  transform: rotate(-4deg);
-}
-
-.beginner-motivation-card__mountain {
-  position: absolute;
-  right: -19px;
-  bottom: -17px;
-  width: 225px;
-  height: 128px;
-  background: linear-gradient(145deg, #ffe7d7, #ffb185);
-  clip-path: polygon(0 100%, 28% 62%, 39% 76%, 62% 28%, 77% 58%, 100% 3%, 100% 100%);
-}
-
-.beginner-motivation-card::after {
-  position: absolute;
-  right: 38px;
-  bottom: -20px;
-  width: 172px;
-  height: 104px;
-  content: '';
-  background: linear-gradient(145deg, #fff2e8, #ffd2b8);
-  clip-path: polygon(0 100%, 28% 63%, 47% 78%, 68% 32%, 100% 100%);
-}
-
-.beginner-motivation-card > i {
-  position: absolute;
-  z-index: 2;
-  right: 44px;
-  bottom: 84px;
-  color: #ff7440;
-  font-size: 23px;
-}
-
-.beginner-full-body-detail-page .beginner-help-card {
-  min-height: 154px;
-  color: #6c2cff;
-  background: linear-gradient(130deg, #faf7ff, #f1eaff);
-}
-
-.beginner-full-body-detail-page .beginner-help-card > i {
-  font-size: 28px;
-}
-
-.beginner-full-body-detail-page .beginner-help-card p {
-  margin-top: 10px;
-  color: #4f5870;
-}
-
-.beginner-full-body-detail-page .beginner-progression {
-  min-height: 188px;
-  margin-top: 24px;
-  padding: 21px 24px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 270px;
-  gap: 22px;
-  border-radius: 11px;
-}
-
-.beginner-progression__main > h2 {
-  color: #111827;
-  font-size: 20px;
-}
-
-.beginner-progression__main > p {
-  margin: 3px 0 21px;
-  color: #58708e;
-  font-size: 13px;
-}
-
-.beginner-full-body-detail-page .beginner-progression__track {
-  gap: 9px;
-}
-
-.beginner-full-body-detail-page .beginner-progression__step {
-  flex: 1 1 0;
-  gap: 10px;
-}
-
-.beginner-full-body-detail-page .beginner-progression__icon {
-  width: 56px;
-  height: 56px;
-  font-size: 20px;
-  background: #fffaf7;
-}
-
-.beginner-full-body-detail-page .beginner-progression__copy {
-  gap: 2px;
-}
-
-.beginner-full-body-detail-page .beginner-progression__copy strong,
-.beginner-full-body-detail-page .beginner-progression__copy b {
-  font-size: 12px;
-}
-
-.beginner-full-body-detail-page .beginner-progression__copy b {
-  color: #172033;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.beginner-full-body-detail-page .beginner-progression__copy small {
-  max-width: 120px;
-  color: #51647e;
-  font-size: 11px;
-}
-
-.beginner-progression__quote {
-  min-height: 137px;
-  padding: 19px 22px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  color: #ff5708;
-  background: linear-gradient(135deg, #fff7f1, #fff0e6);
-  border-radius: 10px;
-}
-
-.beginner-progression__quote > i {
-  font-size: 25px;
-}
-
-.beginner-progression__quote p {
-  margin: 7px 0 0 27px;
-  color: #152136;
-  font-family: 'Segoe Print', 'Bradley Hand', cursive;
-  font-size: 14px;
-  font-style: italic;
-  font-weight: 700;
-  line-height: 1.4;
-  transform: rotate(-2deg);
-}
-
-@media (max-width: 1160px) {
-  .beginner-full-body-detail-page .beginner-detail-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .beginner-full-body-detail-page .beginner-detail-sidebar {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .beginner-full-body-detail-page .beginner-motivation-card,
-  .beginner-full-body-detail-page .beginner-help-card {
-    min-height: 190px;
-  }
 }
 
 @media (max-width: 860px) {
@@ -1360,10 +886,6 @@
     height: 330px;
   }
 
-  .beginner-full-body-detail-page .beginner-plan-overview__content {
-    min-height: 370px;
-  }
-
   .beginner-schedule__header {
     align-items: flex-start;
     flex-direction: column;
@@ -1372,14 +894,6 @@
   .beginner-week-tabs {
     width: 100%;
     min-width: 0;
-  }
-
-  .beginner-full-body-detail-page .beginner-progression {
-    grid-template-columns: 1fr;
-  }
-
-  .beginner-progression__quote {
-    min-height: 125px;
   }
 }
 
@@ -1411,26 +925,8 @@
     border-right: 0;
   }
 
-  .beginner-plan-overview__quote {
-    margin-top: 18px;
-    align-items: flex-start;
-    flex-wrap: wrap;
-    padding: 13px;
-  }
-
-  .beginner-plan-overview__quote strong {
-    width: 100%;
-    margin-left: 31px;
-  }
-
   .beginner-full-body-detail-page .beginner-plan-overview__image {
-    height: 255px;
-  }
-
-  .beginner-full-body-detail-page .beginner-plan-overview__image > p {
-    top: 18px;
-    right: 18px;
-    font-size: 22px;
+    height: 200px;
   }
 
   .beginner-section-heading {
@@ -1438,24 +934,16 @@
     flex-direction: column;
   }
 
-  .beginner-section-heading button {
+  .beginner-section-heading a {
     width: 100%;
   }
 
   .beginner-full-body-detail-page .beginner-exercises-panel__list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  .beginner-full-body-detail-page .beginner-detail-sidebar {
-    grid-template-columns: 1fr;
-  }
-
-  .beginner-full-body-detail-page .beginner-progression {
-    padding: 20px 16px;
-  }
 }
 
-/* Keep stat values intact when the image/sidebar leave a narrow text area. */
+/* Keep stat values intact when the hero content is narrow. */
 @container plan-overview-content (max-width: 720px) {
   .beginner-full-body-detail-page .beginner-plan-overview__facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));

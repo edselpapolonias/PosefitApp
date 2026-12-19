@@ -21,7 +21,7 @@ function getStoredUser() {
   }
 }
 
-export default function Navbar({ activeItem }) {
+export default function Navbar({ activeItem, onLogoutRequest, matchNestedRoutes = true }) {
   const navigate = useNavigate();
   const location = useLocation();
   const navigationId = useId();
@@ -116,6 +116,7 @@ export default function Navbar({ activeItem }) {
       navigate('/login', { replace: true });
     } catch (error) {
       setLogoutError(error.response?.data?.error || 'Unable to log out. Please try again.');
+      if (onLogoutRequest) setOpenMenu('account');
     } finally {
       setLogoutLoading(false);
     }
@@ -156,6 +157,7 @@ export default function Navbar({ activeItem }) {
             <NavLink
               key={item.label}
               to={item.path}
+              end={!matchNestedRoutes}
               onClick={(event) => handleNavigation(event, item.path)}
               className={({ isActive }) => `top-navbar__link${isActive || activeItem === item.label ? ' top-navbar__link--active' : ''}`}
             >
@@ -193,7 +195,7 @@ export default function Navbar({ activeItem }) {
                 className="top-navbar__logout"
                 type="button"
                 disabled={logoutLoading}
-                onClick={handleLogout}
+                onClick={() => onLogoutRequest ? onLogoutRequest(handleLogout) : handleLogout()}
               >
                 <i className="fa-solid fa-arrow-right-from-bracket" aria-hidden="true" />
                 <span>{logoutLoading ? 'Logging out...' : 'Log out'}</span>

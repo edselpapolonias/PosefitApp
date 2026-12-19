@@ -8,8 +8,8 @@ const mockNavigation = jest.fn();
 jest.mock('react-router-dom', () => ({
   useLocation: () => mockLocation,
   useNavigate: () => mockNavigation,
-  NavLink: ({ to, onClick, className, children, ...props }) => <a {...props} href={to}
-    className={typeof className === 'function' ? className({ isActive: mockLocation.pathname === to }) : className}
+  NavLink: ({ to, end, onClick, className, children, ...props }) => <a {...props} href={to}
+    className={typeof className === 'function' ? className({ isActive: mockLocation.pathname === to || (!end && mockLocation.pathname.startsWith(`${to}/`)) }) : className}
     onClick={(event) => { onClick?.(event); if (!event.defaultPrevented) mockNavigation(to); event.preventDefault(); }}>{children}</a>,
 }), { virtual: true });
 beforeEach(() => { mockLocation = { pathname: '/dashboard', search: '', hash: '' }; mockNavigation.mockClear(); });

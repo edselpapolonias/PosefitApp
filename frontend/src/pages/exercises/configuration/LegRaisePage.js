@@ -55,10 +55,6 @@ const legRaiseExercise = {
     { name: 'Transverse Abdominis', role: 'Supports your deep core and helps maintain a steady trunk position.', type: 'Secondary', image: legRaiseAnatomyFront, crop: 'leg-raise-transverse' },
   ],
   tip: 'Keep your lower back supported, extend your legs, and move with control. Avoid using momentum.',
-  motivation: {
-    title: 'A Stronger Core for Better Control',
-    text: 'Leg raises strengthen your lower abs and hip flexors to improve core stability, posture, and control in everyday movement.',
-  },
 };
 
 export default function LegRaisePage() {

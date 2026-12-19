@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import SquatPage from './SquatPage';
 
@@ -20,20 +20,20 @@ describe('Squat workout presets', () => {
     sessionStorage.clear();
   });
 
-  test('predefined presets apply their values and keep every stepper locked', () => {
+  test('predefined presets show their values without editing controls', () => {
     render(<SquatPage />);
 
-    expect(screen.getByLabelText('Sets: 3, locked')).toBeInTheDocument();
-    expect(screen.getByLabelText('Reps per Set: 10, locked')).toBeInTheDocument();
-    expect(screen.getByLabelText('Rest Time: 60 sec, locked')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Decrease Sets' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Increase Rest Time' })).toBeDisabled();
+    expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('3')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('10')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('60 sec')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Decrease Sets' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Increase Rest Time' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Strength/ }));
 
-    expect(screen.getByLabelText('Sets: 4, locked')).toBeInTheDocument();
-    expect(screen.getByLabelText('Reps per Set: 8, locked')).toBeInTheDocument();
-    expect(screen.getByLabelText('Rest Time: 90 sec, locked')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('4')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('8')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('90 sec')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Strength/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: /Beginner/ })).toHaveAttribute('aria-pressed', 'false');
 
@@ -46,7 +46,8 @@ describe('Squat workout presets', () => {
   test('Custom unlocks editing and Start Workout submits the edited values', () => {
     render(<SquatPage />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Custom/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Customize' }));
+    expect(screen.getByRole('heading', { name: 'Custom settings' })).toHaveFocus();
     expect(screen.getByLabelText('Sets: 3')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Increase Sets' })).toBeEnabled();
 
@@ -70,18 +71,18 @@ describe('Squat workout presets', () => {
     });
   });
 
-  test('switching back to a predefined preset overwrites custom values and locks controls', () => {
+  test('switching back to a predefined preset applies its values and hides the steppers', () => {
     render(<SquatPage />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Custom/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Customize' }));
     fireEvent.click(screen.getByRole('button', { name: 'Increase Sets' }));
     fireEvent.click(screen.getByRole('button', { name: 'Increase Reps per Set' }));
     fireEvent.click(screen.getByRole('button', { name: /Endurance/ }));
 
-    expect(screen.getByLabelText('Sets: 3, locked')).toBeInTheDocument();
-    expect(screen.getByLabelText('Reps per Set: 15, locked')).toBeInTheDocument();
-    expect(screen.getByLabelText('Rest Time: 45 sec, locked')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Increase Reps per Set' })).toBeDisabled();
+    expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('3')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('15')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('45 sec')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Increase Reps per Set' })).not.toBeInTheDocument();
   });
 
   test('the compact preset picker updates the same settings used to start the workout', () => {
@@ -91,11 +92,16 @@ describe('Squat workout presets', () => {
     const startButton = screen.getByRole('button', { name: 'Start Workout' });
     expect(workout).toContainElement(startButton);
     fireEvent.change(screen.getByRole('combobox', { name: 'Workout preset' }), { target: { value: 'strength' } });
-    expect(screen.getByLabelText('Reps per Set: 8, locked')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('8')).toBeInTheDocument();
 
     fireEvent.click(startButton);
     expect(mockNavigate).toHaveBeenCalledWith('/exercises/squat/start?sets=4&reps=8&rest=90', {
       state: { workoutConfig: { sets: 4, reps: 8, rest: 90, preset: 'strength' } },
     });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Customize' }));
+    expect(screen.getByLabelText('Sets: 4')).toBeInTheDocument();
+    expect(screen.getByLabelText('Reps per Set: 8')).toBeInTheDocument();
+    expect(screen.getByLabelText('Rest Time: 90 sec')).toBeInTheDocument();
   });
 });

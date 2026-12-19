@@ -1,0 +1,31 @@
+.route-skip-link {
+  position: fixed;
+  inset-block-start: 8px;
+  inset-inline-start: 8px;
+  z-index: 100;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  transform: translateY(calc(-100% - 14px));
+  background: var(--posefit-action);
+  color: #fff;
+  font: 600 14px/1.4 'Poppins', 'Segoe UI', sans-serif;
+  text-decoration: none;
+}
+
+.route-skip-link:focus {
+  transform: none;
+  outline: 2px solid #172033;
+  outline-offset: 2px;
+}
+
+[data-route-focus-target] {
+  scroll-margin-top: 78px;
+}
+
+[data-route-focus-target]:focus-visible {
+  outline: 2px solid var(--posefit-action);
+  outline-offset: 3px;
+}

@@ -4,7 +4,10 @@ import { getCsrfToken } from './sessionHistoryService';
 
 export async function fetchActiveWorkoutPlans(signal) {
   const response = await axios.get(apiUrl('/api/users/workout-plans/active/'), { withCredentials: true, timeout: 15000, signal });
-  return response.data.plans || (response.data.plan ? [response.data.plan] : []);
+  const { plans, plan } = response.data || {};
+  if (Array.isArray(plans) && plans.every((item) => typeof item?.id === 'string')) return plans;
+  if (plans == null && (plan === null || typeof plan?.id === 'string')) return plan ? [plan] : [];
+  throw new Error('The active plan status could not be verified.');
 }
 
 export async function fetchActiveWorkoutPlan(signal, planId) {

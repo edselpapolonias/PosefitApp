@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import PushUpPage from './PushUpPage';
 
@@ -23,14 +23,14 @@ describe('Push-up configuration', () => {
   test('uses Push-up preset values and submits locked presets to the camera page', () => {
     render(<PushUpPage />);
 
-    expect(screen.getByLabelText('Sets: 3, locked')).toBeInTheDocument();
-    expect(screen.getByLabelText('Reps per Set: 8, locked')).toBeInTheDocument();
-    expect(screen.getByLabelText('Rest Time: 60 sec, locked')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('3')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('8')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('60 sec')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Intermediate/ }));
-    expect(screen.getByLabelText('Sets: 4, locked')).toBeInTheDocument();
-    expect(screen.getByLabelText('Reps per Set: 10, locked')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Increase Reps per Set' })).toBeDisabled();
+    expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('4')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('10')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Increase Reps per Set' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Start Workout' }));
     const submitted = { sets: 4, reps: 10, rest: 60, preset: 'intermediate' };
@@ -43,7 +43,7 @@ describe('Push-up configuration', () => {
   test('keeps Custom values while switching between Overview and Muscles', () => {
     render(<PushUpPage />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Custom/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Customize' }));
     fireEvent.click(screen.getByRole('button', { name: 'Increase Reps per Set' }));
     fireEvent.click(screen.getByRole('button', { name: 'Increase Rest Time' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Muscles' }));

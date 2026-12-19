@@ -6,10 +6,6 @@ import FitnessProfileOnboardingGate, {
 } from './FitnessProfileOnboarding';
 import { getFitnessProfile, saveFitnessProfile } from '../../services/fitnessProfileService';
 
-jest.mock('react-router-dom', () => ({
-  useLocation: () => ({ pathname: '/dashboard' }),
-}), { virtual: true });
-
 jest.mock('../../services/fitnessProfileService', () => ({
   getFitnessProfile: jest.fn(),
   saveFitnessProfile: jest.fn(),
@@ -167,10 +163,11 @@ test('retries temporary profile-status failures before showing onboarding', asyn
   jest.useRealTimers();
 });
 
-test('shows a retry action instead of silently bypassing onboarding', async () => {
+test('shows an inline retry while keeping the dashboard action usable', async () => {
   jest.useFakeTimers();
   getFitnessProfile.mockRejectedValue(new Error('service unavailable'));
-  render(<FitnessProfileOnboardingGate />);
+  const browse = jest.fn();
+  render(<><FitnessProfileOnboardingGate /><button type="button" onClick={browse}>Browse workouts</button></>);
 
   await act(async () => { await Promise.resolve(); });
   await act(async () => {
@@ -182,13 +179,16 @@ test('shows a retry action instead of silently bypassing onboarding', async () =
     await Promise.resolve();
   });
 
-  expect(screen.getByRole('heading', { name: 'Unable to Verify Your Profile' })).toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('Fitness profile unavailable');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Browse workouts' }));
+  expect(browse).toHaveBeenCalledTimes(1);
   getFitnessProfile.mockReset();
   getFitnessProfile.mockResolvedValue({ ...initialData, shouldOnboard: false });
-  fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Retry profile check' }));
   await act(async () => { await Promise.resolve(); });
 
   expect(getFitnessProfile).toHaveBeenCalledTimes(1);
-  expect(screen.queryByRole('heading', { name: 'Unable to Verify Your Profile' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   jest.useRealTimers();
 });

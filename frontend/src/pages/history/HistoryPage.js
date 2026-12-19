@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import Navbar from '../../components/Navbar';
 import {
@@ -222,7 +222,7 @@ function RecentAchievements({ achievements, fallbackStreak = 0 }) {
       date: bestAccuracy ? formatCompletedAt(bestAccuracy.completedAt).date : 'No score yet',
     },
     {
-      icon: 'fa-fire', tone: 'orange', label: 'Best Streak',
+      icon: 'fa-fire', tone: 'orange', label: 'Longest Login Streak',
       value: `${streak || 0} ${streak === 1 ? 'day' : 'days'}`,
       date: 'All-time record',
     },
@@ -260,7 +260,7 @@ function PlanHistoryCard({ plan }) {
   return (
     <article className="history-plan-card">
       <header>
-        <div><span>Workout Plan</span><h2>{plan.name}</h2></div>
+        <div><span>Workout Plan</span><h3>{plan.name}</h3></div>
         <strong className={`history-plan-status history-plan-status--${plan.status}`}>{status}</strong>
       </header>
       <div className="history-plan-card__progress-copy">
@@ -289,13 +289,13 @@ function PlanHistoryCard({ plan }) {
 function ByPlanHistory({ plans = [], loading }) {
   return (
     <section className="history-plan-list" aria-busy={loading}>
-      <header><div><h1>Workout Plan History</h1><p>Progress from plans you have started</p></div></header>
+      <header><div><h2>Workout Plan History</h2><p>Progress from plans you have started</p></div></header>
       {loading ? <div className="history-loading"><span /><p>Loading workout plan historyâ€¦</p></div> : plans.length ? (
         <div className="history-plan-grid">{plans.map((plan) => <PlanHistoryCard key={plan.instanceId} plan={plan} />)}</div>
       ) : (
         <div className="history-empty">
           <span><i className="fa-solid fa-calendar-check" /></span>
-          <h2>No Workout Plan history yet</h2>
+          <h3>No Workout Plan history yet</h3>
           <p>Your Workout Plan activity will appear here after you begin your first scheduled workout.</p>
         </div>
       )}
@@ -333,7 +333,7 @@ function ExerciseAccuracyTrend({ points = [] }) {
   const areaPoints = plot.length ? `${plot[0].x},172 ${linePoints} ${plot[plot.length - 1].x},172` : '';
   return (
     <section className="history-exercise-panel history-exercise-trend">
-      <header><h2>Form Accuracy Trend</h2><span className="history-range-label">Last 8 Sessions</span></header>
+      <header><h3>Form Accuracy Trend</h3><span className="history-range-label">Last 8 Sessions</span></header>
       {plot.length ? <svg viewBox="0 0 620 210" role="img" aria-label="Form accuracy trend">
         <defs><linearGradient id="history-accuracy-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#ff6a20" stopOpacity="0.22" /><stop offset="100%" stopColor="#ff6a20" stopOpacity="0" /></linearGradient></defs>
         {[100, 75, 50, 25, 0].map((value, index) => <g key={value}><line x1="48" x2="600" y1={20 + index * 38} y2={20 + index * 38} /><text x="8" y={24 + index * 38}>{value}%</text></g>)}
@@ -350,7 +350,7 @@ function ExerciseFrequency({ rows = [] }) {
   const level = (count) => count === 0 ? 0 : maximum <= 1 ? 1 : Math.max(1, Math.min(4, Math.ceil((count / maximum) * 4)));
   return (
     <section className="history-exercise-panel history-exercise-frequency">
-      <header><h2>Workout Frequency</h2></header>
+      <header><h3>Workout Frequency</h3></header>
       <div className="history-frequency-grid">
         <span />{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => <strong key={day}>{day}</strong>)}
         {rows.map((row) => <React.Fragment key={row.key}><b>{row.label}</b>{row.days.map((count, index) => <i key={`${row.key}-${index}`} className={`history-frequency-dot history-frequency-dot--${level(count)}`} title={`${row.label} ${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][index]}: ${count} sessions`} />)}</React.Fragment>)}
@@ -370,13 +370,13 @@ function ExercisePersonalBests({ data }) {
   ];
   return (
     <section className="history-exercise-panel history-personal-bests">
-      <header><h2>Personal Bests</h2></header>
+      <header><h3>Personal Bests</h3></header>
       <div>{rows.map((row) => <article key={row.label}><span><i className={`fa-solid ${row.icon}`} aria-hidden="true" /></span><p>{row.label}</p><strong>{row.value}<small>{row.date ? formatCompletedAt(row.date).date : 'No record yet'}</small></strong></article>)}</div>
     </section>
   );
 }
 
-function ExerciseHistoryWorkspace({ exercises, data, selectedExercise, onSelect, page, onPageChange, loading, error, onRetry }) {
+function ExerciseHistoryWorkspace({ exercises, data, selectedExercise, onSelect, page, onPageChange, loading, error, onRetry, searching, onClearSearch }) {
   if (error) return <section className="history-exercise-workspace"><div className="history-exercise-error" role="alert"><i className="fa-solid fa-triangle-exclamation" /><p>{error}</p><button type="button" onClick={onRetry}>Retry</button></div></section>;
   if (loading || !data) return <section className="history-exercise-workspace"><div className="history-loading"><span /><p>Loading exercise history…</p></div></section>;
   const isPlank = data.exercise === 'plank';
@@ -387,23 +387,26 @@ function ExerciseHistoryWorkspace({ exercises, data, selectedExercise, onSelect,
     { icon: 'fa-clock', label: 'Total Duration', value: formatTotalDuration(data.stats.totalDuration) },
   ];
   const change = data.analytics?.accuracyChange;
-  const improvementTitle = change == null ? 'Build Your Trend' : change >= 0 ? 'Keep Improving!' : 'Keep Building!';
-  const improvementCopy = change == null
-    ? `Complete more ${data.name} sessions to see how your form changes over time.`
-    : change >= 0
-      ? `Your ${data.name.toLowerCase()} form has improved by ${change} points compared with your first session.`
-      : `Your latest form accuracy is ${Math.abs(change)} points below your first session. Keep practicing with control.`;
+  const showingPrevious = searching && !exercises.some(({ exercise }) => exercise === data.exercise);
   return (
     <section className="history-exercise-workspace" aria-busy={loading}>
-      <aside className="history-exercise-nav">
-        <h1>Exercises</h1>
-        <div>{exercises.map((exercise) => <button key={exercise.exercise} type="button" className={selectedExercise === exercise.exercise ? 'is-active' : ''} aria-pressed={selectedExercise === exercise.exercise} onClick={() => onSelect(exercise.exercise)}><span><img src={exerciseIcons[exercise.exercise]} alt="" /></span><p><strong>{exercise.name}</strong><small>{exercise.sessions} {exercise.sessions === 1 ? 'session' : 'sessions'}</small></p><i className="fa-solid fa-chevron-right" aria-hidden="true" /></button>)}</div>
+      <aside className="history-exercise-nav" aria-labelledby="history-exercise-list-title">
+        <h2 id="history-exercise-list-title">Exercises</h2>
+        {exercises.length ? (
+          <div>{exercises.map((exercise) => <button key={exercise.exercise} type="button" className={selectedExercise === exercise.exercise ? 'is-active' : ''} aria-pressed={selectedExercise === exercise.exercise} onClick={() => onSelect(exercise.exercise)}><span><img src={exerciseIcons[exercise.exercise]} alt="" /></span><p><strong>{exercise.name}</strong><small>{exercise.sessions} {exercise.sessions === 1 ? 'session' : 'sessions'}</small></p><i className="fa-solid fa-chevron-right" aria-hidden="true" /></button>)}</div>
+        ) : (
+          <section className="history-exercise-search-empty">
+            <p role="status">{searching ? 'No matching exercises' : 'No exercises available'}</p>
+            {searching && <button type="button" onClick={onClearSearch}>Clear search</button>}
+          </section>
+        )}
       </aside>
 
-      <div className="history-exercise-dashboard">
+      <section className="history-exercise-dashboard" aria-labelledby="history-exercise-detail-title">
+        {showingPrevious && <p className="history-exercise-search-context">Showing {data.name} history. Search filters the exercise list only.</p>}
         <header className="history-exercise-profile">
           <span><img src={exerciseIcons[data.exercise]} alt="" /></span>
-          <div><h1>{data.name}</h1><strong>{data.stats.totalSessions} completed {data.stats.totalSessions === 1 ? 'session' : 'sessions'}</strong><p>Track your {data.name.toLowerCase()} performance, form accuracy, and {isPlank ? 'hold time' : 'total reps'} over time.</p></div>
+          <div><h2 id="history-exercise-detail-title">{data.name}</h2><strong>{data.stats.totalSessions} completed {data.stats.totalSessions === 1 ? 'session' : 'sessions'}</strong><p>Track your {data.name.toLowerCase()} performance, form accuracy, and {isPlank ? 'hold time' : 'total reps'} over time.</p></div>
         </header>
 
         <div className="history-exercise-metrics">{stats.map((stat) => <article key={stat.label}><span><i className={`fa-solid ${stat.icon}`} aria-hidden="true" /></span><div><p>{stat.label}</p><strong>{stat.value}</strong></div></article>)}</div>
@@ -412,7 +415,7 @@ function ExerciseHistoryWorkspace({ exercises, data, selectedExercise, onSelect,
           <ExerciseAccuracyTrend points={data.analytics?.accuracyTrend} />
           <ExerciseFrequency rows={data.analytics?.workoutFrequency} />
           <section className="history-exercise-panel history-exercise-recent">
-            <header><h2>Recent {data.name} Sessions</h2><span>{data.sessions.totalItems} total</span></header>
+            <header><h3>Recent {data.name} Sessions</h3><span>{data.sessions.totalItems} total</span></header>
             <div className="history-table-wrap">
               <table role="table" aria-label={`Recent ${data.name} sessions`}>
                 {/* eslint-disable jsx-a11y/no-redundant-roles -- Keep table semantics when CSS changes the row group display on phones. */}
@@ -426,10 +429,18 @@ function ExerciseHistoryWorkspace({ exercises, data, selectedExercise, onSelect,
           </section>
           <div className="history-exercise-insights">
             <ExercisePersonalBests data={data} />
-            <section className="history-exercise-improvement"><span><i className="fa-solid fa-lightbulb" aria-hidden="true" /></span><div><h2>{improvementTitle}</h2><p>{improvementCopy}</p></div><i className="fa-solid fa-arrow-trend-up" aria-hidden="true" /></section>
+            {change != null && (
+              <section className="history-exercise-change history-exercise-panel">
+                <h3>Form accuracy change</h3>
+                <p>{change === 0
+                  ? 'Your latest form score matches your first recorded score.'
+                  : `Your latest form score is ${Math.abs(change)} percentage ${Math.abs(change) === 1 ? 'point' : 'points'} ${change > 0 ? 'above' : 'below'} your first recorded score.`}
+                </p>
+              </section>
+            )}
           </div>
         </div>
-      </div>
+      </section>
     </section>
   );
 }
@@ -451,6 +462,7 @@ export default function HistoryPage() {
   const [exerciseDetail, setExerciseDetail] = useState(null);
   const [selectedExercise, setSelectedExercise] = useState(() => exerciseId || restoredHistory?.selectedExercise || 'squat');
   const [exerciseSearch, setExerciseSearch] = useState('');
+  const exerciseSearchRef = useRef(null);
   const [exercisePage, setExercisePage] = useState(() => Math.max(1, Number(restoredHistory?.exercisePage) || 1));
   const [exerciseLoading, setExerciseLoading] = useState(false);
   const [exerciseError, setExerciseError] = useState('');
@@ -522,11 +534,16 @@ export default function HistoryPage() {
     { icon: 'fa-clock', title: 'Total Duration', value: stats ? formatTotalDuration(stats.totalDuration) : '—', label: 'Total Time' },
     { icon: 'fa-trophy', title: 'Workout Plans Completed', value: stats ? stats.workoutPlansCompleted : '—', label: 'Plans' },
     { icon: 'fa-bullseye', title: 'Avg. Form Accuracy', value: stats?.averageAccuracy != null ? `${stats.averageAccuracy}%` : '—', label: stats?.averageAccuracy != null ? 'Average' : 'No accuracy data' },
-    { icon: 'fa-fire', title: 'Best Streak', value: stats ? stats.bestStreak : '—', label: 'Days' },
+    { icon: 'fa-fire', title: 'Longest Login Streak', value: stats ? stats.bestStreak : '—', label: 'Consecutive login days' },
   ], [stats]);
   const hasAnyHistory = Boolean(stats?.totalWorkouts);
   const hasSearch = Boolean(search.trim());
-  const visibleExercises = exerciseOverview.filter((exercise) => exercise.name.toLowerCase().includes(exerciseSearch.trim().toLowerCase()));
+  const exerciseQuery = exerciseSearch.trim().toLowerCase();
+  const visibleExercises = exerciseOverview.filter((exercise) => exercise.name.toLowerCase().includes(exerciseQuery));
+  const clearExerciseSearch = () => {
+    setExerciseSearch('');
+    exerciseSearchRef.current?.focus();
+  };
 
   return (
     <div className="history-page">
@@ -534,10 +551,13 @@ export default function HistoryPage() {
       <main className="history-main">
         <section className="history-hero" aria-labelledby="history-page-title">
           <div className="history-hero__content">
-            <p className="history-hero__eyebrow">HISTORY</p>
             <h1 id="history-page-title">Workout History</h1>
-            <p className="history-hero__intro">Review your past workout sessions and track your improvement over time.</p>
+            <p className="history-hero__intro">Open a past session to review its sets, duration, and recorded form score.</p>
           </div>
+        </section>
+
+        <section className="history-stats" aria-label="All-time workout statistics" aria-busy={!data && loading}>
+          {statCards.map((card) => <StatCard key={card.title} {...card} />)}
         </section>
 
         {error && <div className="history-error" role="alert"><span>{error}</span><button type="button" onClick={() => setAttempt((value) => value + 1)}>Retry</button></div>}
@@ -552,16 +572,28 @@ export default function HistoryPage() {
             <label><i className="fa-solid fa-magnifying-glass" aria-hidden="true" /><span className="sr-only">Search workouts</span><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search workouts or exercises..." /></label>
           </div>}
           {activeTab === 'exercise' && <div className="history-tools">
-            <label><i className="fa-solid fa-magnifying-glass" aria-hidden="true" /><span className="sr-only">Search exercises</span><input value={exerciseSearch} onChange={(event) => setExerciseSearch(event.target.value)} placeholder="Search exercises..." /></label>
+            <label><i className="fa-solid fa-magnifying-glass" aria-hidden="true" /><span className="sr-only">Search exercises</span><input ref={exerciseSearchRef} value={exerciseSearch} onChange={(event) => setExerciseSearch(event.target.value)} placeholder="Search exercises..." /></label>
           </div>}
         </div>
 
         {activeTab === 'plans' ? <ByPlanHistory plans={planHistory} loading={loading} /> : activeTab === 'exercise' ? (
-          <ExerciseHistoryWorkspace exercises={visibleExercises} data={exerciseDetail} selectedExercise={selectedExercise} onSelect={selectExercise} page={exercisePage} onPageChange={setExercisePage} loading={exerciseLoading} error={exerciseError} onRetry={() => setExerciseAttempt((value) => value + 1)} />
+          <ExerciseHistoryWorkspace
+            exercises={visibleExercises}
+            data={exerciseDetail}
+            selectedExercise={selectedExercise}
+            onSelect={selectExercise}
+            page={exercisePage}
+            onPageChange={setExercisePage}
+            loading={exerciseLoading}
+            error={exerciseError}
+            onRetry={() => setExerciseAttempt((value) => value + 1)}
+            searching={Boolean(exerciseQuery)}
+            onClearSearch={clearExerciseSearch}
+          />
         ) : <div className="history-content">
           <section className="history-table-card">
             <header>
-              <div><h2>All Workouts</h2><p>View your complete workout history.</p></div>
+              <h2>All Workouts</h2>
               <div className="history-table-controls">
                 <span>{sessions ? `${sessions.totalItems} ${sessions.totalItems === 1 ? 'session' : 'sessions'}` : 'Sessions'}</span>
                 <label><i className="fa-solid fa-arrow-down-wide-short" aria-hidden="true" /><span className="sr-only">Sort workout history</span><select value={sort} onChange={(event) => { setSort(event.target.value); setPage(1); }}><option value="newest">Newest First</option><option value="oldest">Oldest First</option></select></label>
@@ -581,8 +613,9 @@ export default function HistoryPage() {
               {!loading && !error && sessions?.items.length === 0 && (
                 <div className="history-empty">
                   <span><i className={`fa-solid ${hasSearch ? 'fa-magnifying-glass' : 'fa-dumbbell'}`} /></span>
-                  <h2>{hasAnyHistory && hasSearch ? 'No workouts found' : 'No workout history yet'}</h2>
-                  <p>{hasAnyHistory && hasSearch ? 'Try another exercise name.' : 'Complete your first exercise session and it will appear here.'}</p>
+                  <h3>{hasAnyHistory && hasSearch ? 'No workouts found' : 'No workout history yet'}</h3>
+                  <p>{hasAnyHistory && hasSearch ? 'Try another exercise name or clear the search.' : 'Your completed sessions will appear here.'}</p>
+                  {!hasAnyHistory && <Link className="history-summary-button" to="/exercises">Browse exercises</Link>}
                 </div>
               )}
               {loading && <div className="history-loading"><span /><p>Loading workout history…</p></div>}
@@ -596,10 +629,6 @@ export default function HistoryPage() {
             <RecentAchievements achievements={data?.achievements} fallbackStreak={stats?.bestStreak} />
           </aside>
         </div>}
-
-        <section className="history-stats" aria-label="All-time workout statistics" aria-busy={!data && loading}>
-          {statCards.map((card) => <StatCard key={card.title} {...card} />)}
-        </section>
       </main>
     </div>
   );

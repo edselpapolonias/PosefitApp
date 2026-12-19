@@ -8,6 +8,10 @@ jest.mock('../../components/Navbar', () => ({ activeItem }) => <div data-testid=
 jest.mock('../../services/progressService', () => ({ getProgress: jest.fn() }));
 jest.mock('react-router-dom', () => ({
   Link: ({ to, state, children, ...props }) => <a href={to} data-back-to={state?.backTo} {...props}>{children}</a>,
+  useSearchParams: () => {
+    const [params, setParams] = jest.requireActual('react').useState(() => new URLSearchParams());
+    return [params, (next) => setParams(next)];
+  },
 }), { virtual: true });
 jest.mock('react-chartjs-2', () => ({
   Line: ({ 'aria-label': label }) => <canvas role="img" data-testid="line-chart" aria-label={label} />,
@@ -29,7 +33,10 @@ function response(range = '30d') {
     },
     charts: {
       interval: 'day',
-      accuracy: [{ date: '2026-09-30', label: 'Sep 30', value: 91 }],
+      accuracy: [
+        { date: '2026-09-29', label: 'Sep 29', value: 90 },
+        { date: '2026-09-30', label: 'Sep 30', value: 91 },
+      ],
       workoutTime: [{ date: '2026-09-30', label: 'Sep 30', seconds: 900 }],
     },
     consistency: { activeDays: 2, dayCount: 30, percentage: 7, longestStreak: 2, days: [{ date: '2026-09-30', status: 'completed' }] },
@@ -67,6 +74,8 @@ test('renders persisted progress data, all exercises, and exact highlight links'
 
   expect(await screen.findByRole('heading', { name: 'Progress' })).toBeInTheDocument();
   expect(await screen.findByText('Leg Raise')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Exercise Sessions' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Longest Workout Streak' })).toBeInTheDocument();
   expect(getProgress).toHaveBeenCalledWith('30d', expect.any(AbortSignal));
   expect(screen.getByTestId('navbar')).toHaveTextContent('Progress');
   expect(screen.getByText((content, element) => element.tagName === 'STRONG' && element.textContent === '91%')).toBeInTheDocument();
@@ -93,4 +102,39 @@ test('one range selector reloads the synchronized snapshot', async () => {
   expect(screen.getByRole('button', { name: '7 Days' })).toHaveAttribute('aria-pressed', 'true');
   expect(await screen.findByText('2 / 7')).toBeInTheDocument();
   expect(screen.getByRole('img', { name: 'Form accuracy over time for 7 days' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'View Best Form Accuracy session summary' })).toHaveAttribute('data-back-to', '/progress?range=7d');
+});
+
+test('shows one scored period as a dated result even when the score is zero', async () => {
+  const snapshot = response();
+  snapshot.charts.accuracy = [
+    { date: '2026-09-28', label: 'Sep 28', value: null },
+    { date: '2026-09-29', label: 'Sep 29', value: 0 },
+    { date: '2026-09-30', label: 'Sep 30', value: null },
+  ];
+  getProgress.mockResolvedValue(snapshot);
+  render(<ProgressPage />);
+
+  const heading = await screen.findByRole('heading', { name: 'Avg. Form Accuracy' });
+  const card = heading.closest('article');
+  expect(card.querySelector('strong')).toHaveTextContent('0%');
+  expect(within(card).getByText('Sep 29, 2026')).toBeInTheDocument();
+  expect(screen.queryByRole('img', { name: /form accuracy over time/i })).not.toBeInTheDocument();
+  expect(screen.getByRole('img', { name: /workout time in minutes/i })).toBeInTheDocument();
+});
+
+test('empty ranges offer all-time history and direct new users to the exercise library', async () => {
+  getProgress.mockImplementation((range) => {
+    const snapshot = response(range);
+    return Promise.resolve({ ...snapshot, stats: { ...snapshot.stats, sessions: 0 } });
+  });
+  render(<ProgressPage />);
+
+  expect(await screen.findByRole('heading', { name: 'No workouts in this range' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Show all time' }));
+  expect(screen.getByRole('button', { name: 'All Time', exact: true })).toHaveFocus();
+
+  expect(await screen.findByRole('heading', { name: 'No completed workouts yet' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Browse exercises' })).toHaveAttribute('href', '/exercises');
+  expect(screen.queryByRole('img', { name: /Workout time in minutes/ })).not.toBeInTheDocument();
 });

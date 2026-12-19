@@ -1,25 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import Navbar from '../../components/Navbar';
 import { fitnessProfileError, getFitnessProfile } from '../../services/fitnessProfileService';
-import { workoutPlans } from './workoutPlansData';
+import { fetchActiveWorkoutPlans } from '../../services/workoutPlanService';
+import { workoutPlanCatalogParams, workoutPlanLevels, workoutPlans, workoutPlanSortOptions } from './workoutPlansData';
 import { getWorkoutPlanSuggestion } from './workoutPlanRecommendation';
 import './WorkoutPlansPage.css';
 
-const bottomBenefits = [
-  { icon: 'fa-bolt', title: 'Follow Proven Routines', text: 'Designed for real progress.' },
-  { icon: 'fa-people-group', title: 'Fits Your Level', text: 'Plans for beginners to advanced.' },
-  { icon: 'fa-chart-simple', title: 'Stay Consistent', text: 'Track your progress over time.' },
-  { icon: 'fa-heart', title: 'Build a Healthier You', text: 'Stronger, fitter, and more confident.' },
-];
-
-const filters = ['All Plans', 'Beginner', 'Intermediate', 'Advanced'];
+const filters = ['All Plans', ...workoutPlanLevels];
 
 function PlanFacts({ plan }) {
   const facts = [
-    { icon: 'fa-calendar-days', value: plan.schedule, label: 'Schedule' },
+    { icon: 'fa-calendar-days', value: plan.workoutDays, label: 'Workout Days' },
     { icon: 'fa-clock', value: plan.duration, label: 'Per Workout' },
-    { icon: 'fa-arrows-rotate', value: plan.length, label: 'Duration' },
+    { icon: 'fa-arrows-rotate', value: plan.length, label: 'Plan length' },
   ];
 
   return (
@@ -47,14 +41,19 @@ function ExerciseList({ exercises }) {
   );
 }
 
-function PlanCard({ plan, isRecommended }) {
-  const navigate = useNavigate();
+function PlanCard({ plan, isActive, isRecommended, onViewPlan }) {
   return (
     <article className={`workout-plan-card workout-plan-card--${plan.slug}`}>
       <div className="workout-plan-card__image">
         <img decoding="async" loading="lazy" src={plan.image} alt={plan.imageAlt} />
-        <span className={`workout-plan-card__level workout-plan-card__level--${plan.level.toLowerCase()}`}>{plan.level}</span>
-        {isRecommended && <span className="workout-plan-card__recommended"><i className="fa-solid fa-star" aria-hidden="true" />Recommended for you</span>}
+        <div className="workout-plan-card__labels">
+          <span className={`workout-plan-card__level workout-plan-card__level--${plan.level.toLowerCase()}`}>{plan.level}</span>
+          {isActive ? (
+            <span className="workout-plan-card__active"><i className="fa-solid fa-circle-check" aria-hidden="true" />Active plan</span>
+          ) : isRecommended && (
+            <span className="workout-plan-card__recommended"><i className="fa-solid fa-star" aria-hidden="true" />Recommended for you</span>
+          )}
+        </div>
       </div>
 
       <div className="workout-plan-card__body">
@@ -67,8 +66,8 @@ function PlanCard({ plan, isRecommended }) {
           <h3>Exercises Included</h3>
           <ExerciseList exercises={plan.exercises} />
         </section>
-        <button className={isRecommended ? 'plan-details-button plan-details-button--featured' : 'plan-details-button'} type="button" onClick={() => navigate(plan.detailsRoute)}>
-          <span>View Plan Details</span>
+        <button className={isActive || isRecommended ? 'plan-details-button plan-details-button--featured' : 'plan-details-button'} type="button" onClick={() => onViewPlan(plan.detailsRoute)}>
+          <span>{isActive ? 'View active plan' : 'View Plan Details'}</span>
           <i className="fa-solid fa-arrow-right" aria-hidden="true" />
         </button>
       </div>
@@ -76,7 +75,7 @@ function PlanCard({ plan, isRecommended }) {
   );
 }
 
-function SuggestionPanel({ profileState, suggestion, onRetry, onViewPlan, onEditProfile }) {
+function SuggestionPanel({ profileState, suggestion, activePlanIds, onRetry, onViewPlan, onEditProfile }) {
   if (profileState.status === 'loading') {
     return (
       <section className="workout-suggestion workout-suggestion--status" aria-live="polite">
@@ -124,7 +123,6 @@ function SuggestionPanel({ profileState, suggestion, onRetry, onViewPlan, onEdit
         <div className="workout-suggestion__heading">
           <span className="workout-suggestion__icon" aria-hidden="true"><i className="fa-solid fa-bullseye" /></span>
           <div>
-            <span className="workout-suggestion__eyebrow">Personalized plan match</span>
             <h2 id="workout-suggestion-title">Suggested plan — {plan.title}</h2>
           </div>
           <span className={`workout-suggestion__level is-${plan.level.toLowerCase()}`}>{plan.level}</span>
@@ -132,11 +130,13 @@ function SuggestionPanel({ profileState, suggestion, onRetry, onViewPlan, onEdit
         <p className="workout-suggestion__reason">{suggestion.reason}</p>
         <div className="workout-suggestion__facts" aria-label="Suggested plan schedule and duration">
           <span><i className="fa-regular fa-calendar" aria-hidden="true" /><strong>{plan.length}</strong><small>Plan length</small></span>
-          <span><i className="fa-solid fa-calendar-days" aria-hidden="true" /><strong>{plan.schedule}</strong><small>Schedule</small></span>
+          <span><i className="fa-solid fa-calendar-days" aria-hidden="true" /><strong>{plan.workoutDays}</strong><small>Workout Days</small></span>
           <span><i className="fa-regular fa-clock" aria-hidden="true" /><strong>{plan.duration}</strong><small>Per workout</small></span>
         </div>
         <div className="workout-suggestion__actions">
-          <button type="button" className="is-primary" onClick={() => onViewPlan(plan.detailsRoute)}>View plan details <i className="fa-solid fa-arrow-right" aria-hidden="true" /></button>
+          <button type="button" className="is-primary" onClick={() => onViewPlan(plan.detailsRoute)}>
+            {activePlanIds.has(plan.slug) ? 'View active plan' : 'View plan details'} <i className="fa-solid fa-arrow-right" aria-hidden="true" />
+          </button>
           <button type="button" className="is-secondary" onClick={onEditProfile}><i className="fa-solid fa-pen" aria-hidden="true" />Edit fitness profile</button>
         </div>
       </div>
@@ -162,10 +162,27 @@ function SuggestionPanel({ profileState, suggestion, onRetry, onViewPlan, onEdit
 
 export default function WorkoutPlansPage() {
   const navigate = useNavigate();
-  const [activeFilter, setActiveFilter] = useState('All Plans');
-  const [sortBy, setSortBy] = useState('recommended');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const catalogParams = workoutPlanCatalogParams(searchParams);
+  const activeFilter = workoutPlanLevels.find((level) => level.toLowerCase() === catalogParams.get('level')) || 'All Plans';
+  const sortBy = catalogParams.get('sort') || 'recommended';
   const [profileRequest, setProfileRequest] = useState(0);
   const [profileState, setProfileState] = useState({ status: 'loading', data: null, message: '' });
+  const [activePlanIds, setActivePlanIds] = useState(() => new Set());
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchActiveWorkoutPlans(controller.signal)
+      .then((plans) => {
+        if (!controller.signal.aborted) {
+          setActivePlanIds(new Set(plans.filter(({ status }) => status === 'active').map(({ id }) => id)));
+        }
+      })
+      .catch(() => {
+        // Plan details still checks availability when the catalog can't confirm it.
+      });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -212,6 +229,18 @@ export default function WorkoutPlansPage() {
     return [...matchingPlans].sort((a, b) => Number(b.slug === suggestedPlanId) - Number(a.slug === suggestedPlanId));
   }, [activeFilter, sortBy, suggestedPlanId]);
 
+  const changeCatalogParam = (key, value) => {
+    const params = new URLSearchParams(searchParams);
+    if (value) params.set(key, value);
+    else params.delete(key);
+    setSearchParams(params, { replace: true, preventScrollReset: true, flushSync: true });
+  };
+
+  const viewPlan = (route) => {
+    const catalogSearch = catalogParams.toString();
+    navigate(catalogSearch ? `${route}?${catalogSearch}` : route);
+  };
+
   return (
     <div className="workout-plans-page">
       <Navbar activeItem="Workout Plans" />
@@ -219,56 +248,53 @@ export default function WorkoutPlansPage() {
       <main className="workout-plans-page__main">
         <section className="workout-plans-hero" aria-labelledby="workout-plans-title">
           <div className="workout-plans-hero__content">
-            <p className="workout-plans-hero__eyebrow">WORKOUT PLANS</p>
             <h1 id="workout-plans-title">Choose Your Workout Plan</h1>
-            <p className="workout-plans-hero__intro">Choose a plan, stay consistent, and reach your fitness goals<br className="workout-plans-hero__desktop-break" /> with structured routines designed for you.</p>
+            <p className="workout-plans-hero__intro">Compare the exercises, weekly schedule, and time per workout.</p>
           </div>
         </section>
 
         <SuggestionPanel
           profileState={profileState}
           suggestion={suggestion}
+          activePlanIds={activePlanIds}
           onRetry={() => setProfileRequest((version) => version + 1)}
-          onViewPlan={(route) => navigate(route)}
-          onEditProfile={() => navigate('/user')}
+          onViewPlan={viewPlan}
+          onEditProfile={() => navigate('/user', { state: { editFitnessProfile: true } })}
         />
 
         <section className="workout-plan-controls" aria-label="Filter and sort workout plans">
           <div className="workout-plan-filters" role="group" aria-label="Filter plans by level">
             {filters.map((filter) => (
-              <button className={activeFilter === filter ? 'is-active' : ''} type="button" aria-pressed={activeFilter === filter} onClick={() => setActiveFilter(filter)} key={filter}>{filter}</button>
+              <button className={activeFilter === filter ? 'is-active' : ''} type="button" aria-pressed={activeFilter === filter} onClick={() => changeCatalogParam('level', filter === 'All Plans' ? '' : filter.toLowerCase())} key={filter}>{filter}</button>
             ))}
           </div>
           <label className="workout-plan-sort">
             <span>Sort by</span>
-            <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
-              <option value="recommended">Recommended</option>
-              <option value="name">Name A-Z</option>
-              <option value="duration">Shortest workout</option>
+            <select value={sortBy} onChange={(event) => changeCatalogParam('sort', event.target.value === 'recommended' ? '' : event.target.value)}>
+              {workoutPlanSortOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
         </section>
 
         {visiblePlans.length ? (
           <section className="workout-plans-grid" aria-label="Workout plans">
-            {visiblePlans.map((plan) => <PlanCard plan={plan} isRecommended={plan.slug === suggestedPlanId} key={plan.slug} />)}
+            {visiblePlans.map((plan) => (
+              <PlanCard
+                key={plan.slug}
+                plan={plan}
+                isActive={activePlanIds.has(plan.slug)}
+                isRecommended={plan.slug === suggestedPlanId}
+                onViewPlan={viewPlan}
+              />
+            ))}
           </section>
         ) : (
           <section className="workout-plans-empty" aria-live="polite">
             <i className="fa-regular fa-calendar-xmark" aria-hidden="true" />
-            <h2>No {activeFilter.toLowerCase()} plans yet</h2>
-            <p>Choose another level to view the available PoseFit plans.</p>
+            <h2>No workout plans available</h2>
           </section>
         )}
 
-        <section className="workout-plan-features" aria-label="Plan benefits">
-          {bottomBenefits.map((item) => (
-            <div className="workout-plan-feature" key={item.title}>
-              <span className="workout-plan-feature__icon" aria-hidden="true"><i className={`fa-solid ${item.icon}`} /></span>
-              <span className="workout-plan-feature__copy"><strong>{item.title}</strong><small>{item.text}</small></span>
-            </div>
-          ))}
-        </section>
       </main>
     </div>
   );

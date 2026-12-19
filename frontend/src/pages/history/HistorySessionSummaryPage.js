@@ -8,6 +8,7 @@ import plankIcon from '../../images/icon-plank.png';
 import lungeIcon from '../../images/icon-lunge.png';
 import legRaiseIcon from '../../images/icon-leg-raise.png';
 import './HistorySessionSummaryPage.css';
+import '../../components/SetBreakdownTable.css';
 
 const exerciseIcons = {
   squat: squatIcon,
@@ -195,16 +196,23 @@ function SetBreakdown({ session, presentation }) {
       <header><h2>Set Breakdown</h2><p>Saved results by set</p></header>
       {presentation.setResults.length ? (
         <div className="history-breakdown-scroll">
-          <table>
-            <thead><tr><th>Set</th><th>{presentation.isTimeBased ? 'Time (Goal)' : 'Reps (Goal)'}</th><th>Accuracy</th><th>Result</th></tr></thead>
+          <table className="set-breakdown-table" aria-label="Set breakdown">
+            <thead>
+              <tr>
+                <th scope="col">Set</th>
+                <th scope="col" className="set-breakdown-table__value">{presentation.isTimeBased ? 'Time (Goal)' : 'Reps (Goal)'}</th>
+                <th scope="col" className="set-breakdown-table__value">Accuracy</th>
+                <th scope="col">Result</th>
+              </tr>
+            </thead>
             <tbody>{presentation.setResults.map((set, index) => {
               const result = resultLabel(setAccuracy(set));
               return (
                 <tr key={set.setNum || index}>
-                  <td>{set.setNum || index + 1}</td>
-                  <td>{setValue(set)}</td>
-                  <td className={result ? `is-${result.tone}` : ''}>{result ? `${result.accuracy}%` : '—'}</td>
-                  <td>{result ? <span className={`history-breakdown-result history-breakdown-result--${result.tone}`}>{result.label}</span> : <span className="history-breakdown-result history-breakdown-result--neutral">No data</span>}</td>
+                  <td className="set-breakdown-table__set">{set.setNum || index + 1}</td>
+                  <td className="set-breakdown-table__value">{setValue(set)}</td>
+                  <td className={`set-breakdown-table__value${result ? ` is-${result.tone}` : ''}`}>{result ? `${result.accuracy}%` : '—'}</td>
+                  <td><span className={`set-breakdown-table__result history-breakdown-result history-breakdown-result--${result?.tone || 'neutral'}`}>{result?.label || 'No data'}</span></td>
                 </tr>
               );
             })}</tbody>

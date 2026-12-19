@@ -65,14 +65,6 @@
   z-index: 1;
 }
 
-.workout-plans-hero__eyebrow {
-  margin: 0 0 4px;
-  color: #ff5200;
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: 0.8px;
-}
-
 .workout-plans-hero__content h1 {
   margin: 0;
   color: #0b1a31;
@@ -130,16 +122,6 @@
   border-radius: 10px;
 }
 
-.workout-suggestion__eyebrow {
-  display: block;
-  margin-bottom: 3px;
-  color: #f4510a;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: .06em;
-  text-transform: uppercase;
-}
-
 .workout-suggestion__heading h2,
 .workout-suggestion--status h2 {
   margin: 0;
@@ -150,8 +132,8 @@
 
 .workout-suggestion__level {
   padding: 7px 11px;
-  color: #f4510a;
-  font-size: 10px;
+  color: var(--posefit-action);
+  font-size: 12px;
   font-weight: 650;
   background: #fff6f0;
   border: 1px solid #f7d5c2;
@@ -201,16 +183,14 @@
 }
 
 .workout-suggestion__facts strong {
-  overflow: hidden;
   color: #26344a;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 .workout-suggestion__facts small {
-  color: #798598;
-  font-size: 9px;
+  color: var(--posefit-secondary-text);
+  font-size: 12px;
 }
 
 .workout-suggestion__actions,
@@ -223,13 +203,13 @@
 
 .workout-suggestion__actions button,
 .workout-suggestion__status-actions button {
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 15px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 650;
   border-radius: 7px;
   cursor: pointer;
@@ -237,8 +217,8 @@
 
 .workout-suggestion .is-primary {
   color: #fff;
-  background: #f4510a;
-  border: 1px solid #f4510a;
+  background: var(--posefit-action);
+  border: 1px solid var(--posefit-action);
 }
 
 .workout-suggestion .is-secondary {
@@ -247,11 +227,17 @@
   border: 1px solid #d7dde5;
 }
 
-.workout-suggestion button:hover,
 .workout-suggestion button:focus-visible {
-  filter: brightness(.97);
-  outline: 2px solid rgba(244, 81, 10, .16);
+  outline: 2px solid var(--posefit-action);
   outline-offset: 2px;
+}
+
+.workout-suggestion .is-primary:hover {
+  background: var(--posefit-action-hover);
+}
+
+.workout-suggestion .is-secondary:hover {
+  background: #f7f8fa;
 }
 
 .workout-suggestion__considerations {
@@ -430,6 +416,18 @@
   box-shadow: 0 8px 18px rgba(255, 82, 0, 0.2);
 }
 
+@media (min-width: 781px) {
+  .workout-plan-filters button.is-active {
+    background: var(--posefit-action);
+    border-color: var(--posefit-action);
+  }
+
+  .workout-plan-filters button:focus-visible {
+    outline: 2px solid var(--posefit-action);
+    outline-offset: 2px;
+  }
+}
+
 .workout-plan-sort {
   display: flex;
   align-items: center;
@@ -524,22 +522,29 @@
   object-position: 52% 55%;
 }
 
-.workout-plan-card__level,
-.workout-plan-card__recommended {
+.workout-plan-card__labels {
   position: absolute;
-  top: 15px;
+  inset: 15px 15px auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 8px;
+}
+
+.workout-plan-card__level,
+.workout-plan-card__active,
+.workout-plan-card__recommended {
   min-height: 31px;
   padding: 0 13px;
   display: inline-flex;
   align-items: center;
   border-radius: 7px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
 }
 
 .workout-plan-card__level {
-  left: 15px;
-  color: #ff4d00;
+  color: var(--posefit-action);
   background: rgba(255, 250, 246, 0.95);
   border: 1px solid rgba(255, 168, 121, 0.34);
 }
@@ -550,14 +555,25 @@
   border-color: rgba(102, 151, 244, 0.28);
 }
 
+.workout-plan-card__active,
 .workout-plan-card__recommended {
-  right: 15px;
+  margin-left: auto;
   gap: 5px;
-  color: #fff;
-  background: linear-gradient(100deg, #ff8b0a, #ffa31b);
-  box-shadow: 0 4px 10px rgba(255, 132, 7, 0.18);
 }
 
+.workout-plan-card__active {
+  color: #23543d;
+  background: #f0f8f3;
+  border: 1px solid #b8d7c4;
+}
+
+.workout-plan-card__recommended {
+  color: #7d330b;
+  background: #fff2e5;
+  border: 1px solid #eccdb3;
+}
+
+.workout-plan-card__active i,
 .workout-plan-card__recommended i {
   font-size: 9px;
 }
@@ -594,6 +610,10 @@
   gap: 8px;
 }
 
+@media (min-width: 781px) {
+  .plan-facts { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, .8fr); }
+}
+
 .plan-fact {
   min-width: 0;
   display: grid;
@@ -624,8 +644,8 @@
 }
 
 .plan-fact small {
-  color: #6e7e94;
-  font-size: 11px;
+  color: var(--posefit-secondary-text);
+  font-size: 12px;
   line-height: 1.4;
 }
 
@@ -689,12 +709,11 @@
   align-items: center;
   justify-content: center;
   gap: 11px;
-  color: #ff5000;
+  color: var(--posefit-action);
   background: #fff;
-  border: 1.5px solid #ff5a0a;
+  border: 1px solid var(--posefit-action);
   border-radius: 9px;
   cursor: pointer;
-  transition: color 160ms ease, background 160ms ease, box-shadow 160ms ease, transform 160ms ease;
 }
 
 .workout-plan-card .plan-details-button {
@@ -702,19 +721,24 @@
   font-weight: 600;
 }
 
-.plan-details-button:hover,
-.plan-details-button:focus-visible,
 .plan-details-button--featured {
   color: #fff;
-  background: linear-gradient(100deg, #ff4d00, #ff6813);
-  border-color: #ff5406;
-  outline: none;
+  background: var(--posefit-action);
 }
 
-.plan-details-button:hover,
+.plan-details-button:hover {
+  color: var(--posefit-action-hover);
+  background: #fff2e8;
+}
+
+.plan-details-button--featured:hover {
+  color: #fff;
+  background: var(--posefit-action-hover);
+}
+
 .plan-details-button:focus-visible {
-  box-shadow: 0 6px 14px rgba(255, 84, 6, 0.2);
-  transform: translateY(-1px);
+  outline: 2px solid var(--posefit-action);
+  outline-offset: 2px;
 }
 
 .plan-details-button i {
@@ -752,68 +776,10 @@
   font-size: 14px;
 }
 
-.workout-plan-features {
-  min-height: 150px;
-  margin: 0;
-  padding: 24px 47px;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  align-items: center;
-  background: linear-gradient(90deg, #fffaf6, #fffdfb 72%, #fff8f2);
-  border-top: 1px solid #f6e9df;
-}
-
-.workout-plan-feature {
-  min-width: 0;
-  min-height: 82px;
-  padding: 4px 20px;
-  display: flex;
-  align-items: center;
-  gap: 15px;
-}
-
-.workout-plan-feature + .workout-plan-feature {
-  border-left: 1px solid #d9dde2;
-}
-
-.workout-plan-feature__icon {
-  width: 64px;
-  height: 64px;
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  color: #ff5708;
-  font-size: 26px;
-  background: #fff0e5;
-  border: 1px solid #ffe3d0;
-  border-radius: 50%;
-}
-
-.workout-plan-feature__copy {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.workout-plan-feature strong {
-  color: #101d33;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-.workout-plan-feature small {
-  color: #3f4f67;
-  font-size: 11.5px;
-  line-height: 1.55;
-}
-
 @media (max-width: 1220px) {
   .workout-plan-filters { gap: 10px; }
   .workout-plan-filters button { min-width: 110px; padding: 0 14px; }
   .workout-plan-filters button:first-child { min-width: 140px; }
-  .workout-plan-feature { align-items: flex-start; flex-direction: column; }
 
   .workout-plan-card__body {
     padding-inline: 13px;
@@ -902,24 +868,13 @@
 
   .workout-plans-grid { padding: 0 20px 24px; }
   .workout-plans-empty { margin: 0 20px 24px; }
-  .workout-plan-features { padding: 24px 20px; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 0; }
-  .workout-plan-feature { align-items: center; flex-direction: row; }
-  .workout-plan-feature:nth-child(2) { border-right: 0; }
-  .workout-plan-feature:nth-child(3) { border-left: 0; }
 }
 
 @media (max-width: 560px) {
-  .workout-plans-hero__eyebrow {
-    font-size: 15px;
-  }
 
   .workout-plans-hero__content h1 {
     font-size: 30px;
     letter-spacing: -1px;
-  }
-
-  .workout-plans-hero__desktop-break {
-    display: none;
   }
 
   .workout-plan-filters {
@@ -1007,29 +962,10 @@
   .plan-facts {
     margin-top: 16px;
   }
-
-  .workout-plan-features {
-    grid-template-columns: 1fr;
-    padding-block: 5px;
-  }
-
-  .workout-plan-feature {
-    min-height: 78px;
-    padding: 12px 6px;
-    align-items: center;
-    flex-direction: row;
-  }
-
-  .workout-plan-feature + .workout-plan-feature,
-  .workout-plan-feature:nth-child(3) {
-    border-top: 1px solid #e0d9d3;
-    border-left: 0;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .workout-plan-filters button,
-  .plan-details-button {
+  .workout-plan-filters button {
     transition: none;
   }
 }

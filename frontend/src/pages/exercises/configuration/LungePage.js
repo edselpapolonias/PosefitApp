@@ -55,10 +55,6 @@ const lungeExercise = {
     { name: 'Core', role: 'Keeps your torso stable and helps maintain balance and upright posture.', type: 'Secondary', image: coreAnatomy, crop: 'core' },
   ],
   tip: 'Keep your upper body upright, engage your core, and make sure your front knee stays aligned naturally over your toes.',
-  motivation: {
-    title: 'Stronger Legs, Better Stability',
-    text: 'Lunges activate multiple lower-body muscles to build strength, improve balance, and enhance functional movement.',
-  },
 };
 
 export default function LungePage() {

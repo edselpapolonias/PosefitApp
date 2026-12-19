@@ -57,5 +57,11 @@ export async function saveSessionAndGetComparison(sessionResult) {
             timeout: 15000,
         }
     );
-    return response.data?.comparison || null;
+    if (response.data?.saved !== true || !response.data.sessionId) {
+        throw new Error('The session save was not confirmed.');
+    }
+    return {
+        sessionId: response.data.sessionId,
+        comparison: response.data.comparison || null,
+    };
 }

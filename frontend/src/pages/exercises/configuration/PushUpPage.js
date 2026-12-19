@@ -54,10 +54,6 @@ const pushUpExercise = {
     { name: 'Core', role: 'Stabilizes your body and maintains a straight line from head to heels.', type: 'Secondary', image: coreAnatomy, crop: 'core' },
   ],
   tip: 'Focus on controlled movements and maintain a straight line from head to heels. Quality repetitions matter more than speed.',
-  motivation: {
-    title: 'Why These Muscles Matter',
-    text: 'Push-ups build upper-body strength, improve core stability, and support everyday movement and athletic performance.',
-  },
 };
 
 export default function PushUpPage() {

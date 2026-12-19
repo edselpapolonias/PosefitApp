@@ -24,7 +24,9 @@ jest.mock('../../../services/workoutPlanService', () => ({
 }));
 
 jest.mock('react-router-dom', () => ({
+  Link: ({ to, children, ...props }) => <a href={typeof to === 'string' ? to : to.search} {...props}>{children}</a>,
   useNavigate: () => mockNavigate,
+  useLocation: () => ({ search: '', key: 'test-location' }),
 }), { virtual: true });
 
 jest.mock('../../../components/Navbar', () => function MockNavbar({ activeItem }) {
@@ -45,8 +47,9 @@ describe('Lower Body Focus plan details', () => {
     mockStartDate = null;
   });
 
-  test('numbers workout days continuously across weeks', () => {
+  test('numbers workout days continuously across weeks', async () => {
     render(<LowerBodyFocusDetails />);
+    await screen.findByRole('button', { name: 'Start This Plan' });
 
     [1, 2, 3, 4, 1].forEach((week) => {
       fireEvent.click(screen.getByRole('tab', { name: `Week ${week}` }));
@@ -57,8 +60,9 @@ describe('Lower Body Focus plan details', () => {
     });
   });
 
-  test('uses the shared plan design with the four correct exercises and current Lunge image', () => {
+  test('uses the shared plan design with the four correct exercises and current Lunge image', async () => {
     render(<LowerBodyFocusDetails />);
+    await screen.findByRole('button', { name: 'Start This Plan' });
 
     expect(screen.getByTestId('navbar')).toHaveTextContent('Workout Plans');
     expect(screen.getByText('Intermediate')).toBeInTheDocument();
@@ -75,8 +79,9 @@ describe('Lower Body Focus plan details', () => {
     expect(screen.queryByText(/Sit-up/i)).not.toBeInTheDocument();
   });
 
-  test('each week tab renders its own progressive workout cards', () => {
+  test('each week tab renders its own progressive workout cards', async () => {
     render(<LowerBodyFocusDetails />);
+    await screen.findByRole('button', { name: 'Start This Plan' });
 
     expect(screen.getByRole('tabpanel')).toHaveAttribute('data-week', '1');
     expect(screen.getByText(/Week 1: Foundation/)).toBeInTheDocument();
@@ -139,7 +144,7 @@ describe('Lower Body Focus plan details', () => {
   test('opens its confirmation without activation and previews Tuesday, Thursday, and Saturday', async () => {
     render(<LowerBodyFocusDetails />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start This Plan' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Start This Plan' }));
     expect(screen.getByRole('heading', { name: 'Start Lower Body Focus?' })).toBeInTheDocument();
     expect(screen.getByText(/Workouts are scheduled every Tuesday, Thursday, and Saturday/)).toBeInTheDocument();
     expect(mockPersisted).toBeNull();
@@ -150,7 +155,8 @@ describe('Lower Body Focus plan details', () => {
     expect(screen.queryByRole('heading', { name: 'Start Lower Body Focus?' })).not.toBeInTheDocument();
     expect(mockPersisted).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start This Plan' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Start This Plan' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Later Monday' }));
     fireEvent.click(screen.getByRole('button', { name: 'Start Plan' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'End Plan' })).toBeInTheDocument());
     expect(new Date(`${mockStartDate}T12:00:00`).getDay()).toBe(1);
@@ -162,17 +168,17 @@ describe('Lower Body Focus plan details', () => {
     expect([...calendar.querySelectorAll('.is-workout time')].map((item) => new Date(`${item.dateTime}T12:00:00`).getDay())).toEqual([2, 4, 6]);
     const dayOne = screen.getByRole('article', { name: 'DAY 1, Tuesday' });
     expect(within(dayOne).getByText('3 sets × 8 reps each leg')).toBeInTheDocument();
-    fireEvent.click(within(dayOne).getByRole('button', { name: 'Start Workout' }));
+    fireEvent.click(within(dayOne).getByRole('button', { name: 'Train early' }));
     expect(mockNavigate).toHaveBeenCalledWith(
       { pathname: '/exercises/squat/start', search: expect.stringContaining('workoutSession=') },
       { state: expect.objectContaining({ workoutConfig: expect.objectContaining({ sets: 1, reps: 10 }) }) },
     );
   });
 
-  test('shows Start This Plan without a Save Plan action', () => {
+  test('shows Start This Plan for an inactive plan', async () => {
     render(<LowerBodyFocusDetails />);
 
-    expect(screen.getByRole('button', { name: 'Start This Plan' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Start This Plan' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Save Plan|Plan Saved/ })).not.toBeInTheDocument();
   });
 });

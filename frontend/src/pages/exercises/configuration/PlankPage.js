@@ -67,10 +67,6 @@ const plankExercise = {
     { name: 'Glutes', role: 'Maintain hip stability and help prevent your hips from sagging.', type: 'Secondary', image: plankAnatomyBack, crop: 'plank-glutes' },
   ],
   tip: 'Keep your body in a straight line from head to heels. Engage your core and avoid letting your hips sag or rise too high.',
-  motivation: {
-    title: 'A Stronger Core for a Stronger You',
-    text: 'The plank activates multiple muscle groups, helping build core strength, improve posture, and enhance overall stability.',
-  },
 };
 
 export default function PlankPage() {

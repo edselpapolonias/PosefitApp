@@ -24,7 +24,9 @@ jest.mock('../../../services/workoutPlanService', () => ({
 }));
 
 jest.mock('react-router-dom', () => ({
+  Link: ({ to, children, ...props }) => <a href={typeof to === 'string' ? to : to.search} {...props}>{children}</a>,
   useNavigate: () => mockNavigate,
+  useLocation: () => ({ search: '', key: 'test-location' }),
 }), { virtual: true });
 
 jest.mock('../../../components/Navbar', () => function MockNavbar({ activeItem }) {
@@ -45,8 +47,9 @@ describe('Core & Upper Body plan details', () => {
     mockStartDate = null;
   });
 
-  test('numbers workout days continuously across weeks', () => {
+  test('numbers workout days continuously across weeks', async () => {
     render(<CoreUpperBodyDetails />);
+    await screen.findByRole('button', { name: 'Start This Plan' });
 
     [1, 2, 3, 4, 1].forEach((week) => {
       fireEvent.click(screen.getByRole('tab', { name: `Week ${week}` }));
@@ -57,8 +60,9 @@ describe('Core & Upper Body plan details', () => {
     });
   });
 
-  test('uses the shared plan design with only the three correct exercises and current Push-up image', () => {
+  test('uses the shared plan design with only the three correct exercises and current Push-up image', async () => {
     render(<CoreUpperBodyDetails />);
+    await screen.findByRole('button', { name: 'Start This Plan' });
 
     expect(screen.getByTestId('navbar')).toHaveTextContent('Workout Plans');
     expect(screen.getByText('Intermediate')).toBeInTheDocument();
@@ -76,8 +80,9 @@ describe('Core & Upper Body plan details', () => {
     expect(screen.queryByText(/Sit-up/i)).not.toBeInTheDocument();
   });
 
-  test('each week tab renders its own progressive workout cards', () => {
+  test('each week tab renders its own progressive workout cards', async () => {
     render(<CoreUpperBodyDetails />);
+    await screen.findByRole('button', { name: 'Start This Plan' });
 
     expect(screen.getByRole('tabpanel')).toHaveAttribute('data-week', '1');
     expect(screen.getByText(/Week 1: Foundation/)).toBeInTheDocument();
@@ -147,7 +152,7 @@ describe('Core & Upper Body plan details', () => {
   test('confirms, persists, and opens the reusable Core & Upper Body active plan', async () => {
     render(<CoreUpperBodyDetails />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start This Plan' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Start This Plan' }));
     expect(screen.getByRole('heading', { name: 'Start Core & Upper Body?' })).toBeInTheDocument();
     expect(screen.getByText(/Workouts are scheduled every Monday, Wednesday, and Friday/)).toBeInTheDocument();
     expect(mockPersisted).toBeNull();
@@ -158,7 +163,8 @@ describe('Core & Upper Body plan details', () => {
     expect(screen.queryByRole('heading', { name: 'Start Core & Upper Body?' })).not.toBeInTheDocument();
     expect(mockPersisted).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start This Plan' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Start This Plan' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Later Monday' }));
     fireEvent.click(screen.getByRole('button', { name: 'Start Plan' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'End Plan' })).toBeInTheDocument());
 
@@ -172,7 +178,7 @@ describe('Core & Upper Body plan details', () => {
     const dayOne = screen.getByRole('article', { name: 'DAY 1, Monday' });
     expect(dayOne.querySelectorAll('.beginner-active__exercises img')).toHaveLength(3);
     expect(within(dayOne).getByText('3 sets × 20 sec')).toBeInTheDocument();
-    fireEvent.click(within(dayOne).getByRole('button', { name: 'Start Workout' }));
+    fireEvent.click(within(dayOne).getByRole('button', { name: 'Train early' }));
     expect(mockNavigate).toHaveBeenCalledWith(
       { pathname: '/exercises/push-up/start', search: expect.stringContaining('workoutSession=') },
       { state: expect.objectContaining({ workoutConfig: expect.objectContaining({ sets: 1, reps: 8 }) }) },

@@ -16,13 +16,6 @@
   object-position: center bottom;
 }
 
-.core-upper-detail-page .beginner-plan-overview__image > p {
-  max-width: 225px;
-  color: #ff5a0a;
-  text-align: right;
-  text-shadow: 0 2px 12px rgba(255, 255, 255, 0.92);
-}
-
 .core-upper-exercises-list {
   padding-right: 92px;
   padding-left: 92px;
@@ -39,10 +32,5 @@
 @media (max-width: 620px) {
   .core-upper-exercises-list {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .core-upper-detail-page .beginner-plan-overview__image > p {
-    max-width: 175px;
-    font-size: 20px;
   }
 }

@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import PlankPage from './PlankPage';
 
@@ -23,16 +23,16 @@ describe('Plank configuration', () => {
   test('uses timed Plank presets and submits hold time without a reps value', () => {
     render(<PlankPage />);
 
-    expect(screen.getByLabelText('Sets: 3, locked')).toBeInTheDocument();
-    expect(screen.getByLabelText('Hold Time: 20 sec, locked')).toBeInTheDocument();
-    expect(screen.getByLabelText('Rest Time: 60 sec, locked')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('3')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('20 sec')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('60 sec')).toBeInTheDocument();
     expect(screen.queryByLabelText(/Reps per Set/)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Strength/ }));
-    expect(screen.getByLabelText('Sets: 4, locked')).toBeInTheDocument();
-    expect(screen.getByLabelText('Hold Time: 60 sec, locked')).toBeInTheDocument();
-    expect(screen.getByLabelText('Rest Time: 90 sec, locked')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Increase Hold Time' })).toBeDisabled();
+    expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('4')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('60 sec')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('90 sec')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Increase Hold Time' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Start Workout' }));
     const submitted = { sets: 4, hold: 60, rest: 90, preset: 'strength' };
@@ -45,7 +45,7 @@ describe('Plank configuration', () => {
   test('Custom unlocks timed controls and preserves values across tabs', () => {
     render(<PlankPage />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Custom/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Customize' }));
     fireEvent.click(screen.getByRole('button', { name: 'Increase Sets' }));
     fireEvent.click(screen.getByRole('button', { name: 'Increase Hold Time' }));
     fireEvent.click(screen.getByRole('button', { name: 'Increase Rest Time' }));

@@ -1,16 +1,21 @@
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import SessionSummaryPage from './SessionSummaryPage';
+import { fetchSessionCoachFeedback } from '../../services/aiCoachService';
+import { saveSessionAndGetComparison } from '../../services/sessionHistoryService';
 
 let mockSession;
 let mockWorkoutOutcome;
 const mockNavigate = jest.fn();
 jest.mock('react-router-dom', () => ({
   useNavigate: () => mockNavigate,
-  useLocation: () => ({ state: { sessionResult: mockSession, comparison: {} } }),
+  useLocation: () => ({ state: { sessionResult: mockSession } }),
+  Link: ({ to, children }) => <a href={to}>{children}</a>,
 }), { virtual: true });
 jest.mock('../../components/Navbar', () => () => null);
+jest.mock('../../services/aiCoachService', () => ({ fetchSessionCoachFeedback: jest.fn() }));
+jest.mock('../../services/sessionHistoryService', () => ({ saveSessionAndGetComparison: jest.fn() }));
 jest.mock('../../services/workoutDaySessionService', () => ({
   recordWorkoutSetResult: () => mockWorkoutOutcome,
   workoutProgress: (session) => session?.exercises || [],
@@ -20,6 +25,8 @@ jest.mock('../../services/workoutDaySessionService', () => ({
 beforeEach(() => {
   sessionStorage.clear(); localStorage.clear();
   mockNavigate.mockClear();
+  saveSessionAndGetComparison.mockReset().mockImplementation(() => new Promise(() => {}));
+  fetchSessionCoachFeedback.mockReset().mockResolvedValue(null);
   mockWorkoutOutcome = null;
   mockSession = { id: 'test', exercise: { id: 'squat', name: 'Squat' }, feedback: { feedbackParagraph: 'Session recorded.' },
     formIssues: { 'Not deep enough': 4, 'Uneven leg movement': 2, 'Hold for one second.': 1 } };
@@ -28,6 +35,8 @@ beforeEach(() => {
 test('expands Performance Overview after removing the exercise image area', () => {
   mockSession = { ...mockSession, accuracy: 84, correctReps: 8, incorrectReps: 2, status: 'completed' };
   const { container } = render(<SessionSummaryPage />);
+  const title = screen.getByRole('heading', { name: 'Squat session summary', level: 1 });
+  expect(title.closest('header').nextElementSibling).toBe(screen.getByRole('region', { name: 'Session save' }));
   const overview = screen.getByRole('heading', { name: 'Performance Overview' }).closest('section');
   expect(overview.parentElement).toHaveClass('session-summary__top');
   expect(container.querySelector('.session-summary__exercise-column')).not.toBeInTheDocument();
@@ -50,7 +59,8 @@ test('no issues produces a positive state', () => {
   expect(screen.getByText('Great form! No significant form issues were detected during this session.')).toBeInTheDocument();
 });
 
-test('a completed plan set shows circuit progress and navigates to the next exercise', () => {
+test('a completed plan set explains when it reaches History and navigates to the next exercise', async () => {
+  saveSessionAndGetComparison.mockResolvedValue({ sessionId: 'test', comparison: null });
   mockSession = {
     ...mockSession,
     status: 'completed',
@@ -80,6 +90,9 @@ test('a completed plan set shows circuit progress and navigates to the next exer
     },
   };
   render(<SessionSummaryPage />);
+  expect(await screen.findByText('Plan sets appear in History after you finish the workout.')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Squat set complete', level: 1 })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'View in History' })).not.toBeInTheDocument();
   const next = screen.getByRole('button', { name: /Next Exercise: Push-up/ });
   expect(screen.getByText('Squat · Set 1 of 3 · Round 1')).toBeInTheDocument();
   fireEvent.click(next);
@@ -87,6 +100,58 @@ test('a completed plan set shows circuit progress and navigates to the next exer
     { pathname: '/exercises/push-up/start', search: '?workoutSession=day-1' },
     { state: mockWorkoutOutcome.next.state },
   );
+});
+
+test('reports an unconfirmed save and retries the same session without requiring a comparison', async () => {
+  mockSession.status = 'completed';
+  let rejectInitial;
+  saveSessionAndGetComparison
+    .mockImplementationOnce(() => new Promise((_, reject) => { rejectInitial = reject; }))
+    .mockResolvedValueOnce({ sessionId: 'test', comparison: null });
+
+  render(<SessionSummaryPage />);
+  const notice = screen.getByRole('region', { name: 'Session save' });
+  expect(within(notice).getByRole('status')).toHaveTextContent('Saving session');
+  expect(within(notice).queryByRole('link', { name: 'View in History' })).not.toBeInTheDocument();
+  await act(async () => rejectInitial(new Error('offline')));
+  expect(within(notice).getByRole('status')).toHaveTextContent('Save couldn’t be confirmed');
+  expect(screen.getByRole('heading', { name: 'Performance Overview' })).toBeInTheDocument();
+  fireEvent.click(within(notice).getByRole('button', { name: 'Retry save' }));
+
+  const history = await within(notice).findByRole('link', { name: 'View in History' });
+  expect(history).toHaveAttribute('href', '/history/session/test');
+  expect(within(notice).getByRole('status')).toHaveTextContent('Saved to History');
+  expect(saveSessionAndGetComparison).toHaveBeenCalledTimes(2);
+  expect(saveSessionAndGetComparison.mock.calls[0][0]).toEqual(saveSessionAndGetComparison.mock.calls[1][0]);
+});
+
+test('does not claim a partial session will appear in History', async () => {
+  saveSessionAndGetComparison.mockResolvedValue({ sessionId: 'test', comparison: null });
+  render(<SessionSummaryPage />);
+  expect(screen.getByRole('heading', { name: 'Squat session ended', level: 1 })).toBeInTheDocument();
+  expect(await screen.findByText('Partial session saved')).toBeInTheDocument();
+  expect(screen.getByText('History lists completed sessions.')).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'View in History' })).not.toBeInTheDocument();
+});
+
+test('keeps the confirmed History status if a late feedback update fails', async () => {
+  mockSession.status = 'completed';
+  mockSession.feedback = null;
+  const feedback = { feedbackParagraph: 'Keep your remaining reps steady.' };
+  fetchSessionCoachFeedback.mockResolvedValue(feedback);
+  let confirmInitial;
+  saveSessionAndGetComparison
+    .mockImplementationOnce(() => new Promise((resolve) => { confirmInitial = resolve; }))
+    .mockRejectedValueOnce(new Error('feedback update timed out'));
+
+  render(<SessionSummaryPage />);
+  expect(await screen.findByText(feedback.feedbackParagraph)).toBeInTheDocument();
+  expect(saveSessionAndGetComparison).toHaveBeenCalledTimes(1);
+  await act(async () => confirmInitial({ sessionId: 'test', comparison: null }));
+  await waitFor(() => expect(saveSessionAndGetComparison).toHaveBeenCalledTimes(2));
+  expect(saveSessionAndGetComparison).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'test', feedback }));
+  expect(screen.getByRole('status')).toHaveTextContent('Saved to History');
+  expect(screen.queryByRole('button', { name: 'Retry save' })).not.toBeInTheDocument();
 });
 
 test('shows an each-leg Lunge target and both recorded leg counts', () => {

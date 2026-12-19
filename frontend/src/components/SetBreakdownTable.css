@@ -1,0 +1,27 @@
+@media (min-width: 781px) {
+  .set-breakdown-table thead th {
+    color: #42516a;
+    font-size: 12px;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .set-breakdown-table tbody td {
+    font-size: 14px;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .set-breakdown-table tbody td.set-breakdown-table__set {
+    color: #334155;
+    font-weight: 600;
+  }
+
+  .set-breakdown-table :is(th, td).set-breakdown-table__value {
+    text-align: right;
+  }
+
+  .set-breakdown-table tbody .set-breakdown-table__result {
+    font-size: 12px;
+  }
+}

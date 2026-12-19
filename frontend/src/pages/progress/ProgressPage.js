@@ -1,5 +1,5 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArcElement,
   BarElement,
@@ -38,8 +38,8 @@ const exerciseIcons = {
   'leg-raise': legRaiseIcon,
 };
 
-const chartFont = { family: 'Poppins', size: 10 };
-const axisColor = '#7f8795';
+const chartFont = { family: 'Poppins', size: 12 };
+const axisColor = '#536074';
 const gridColor = '#edf0f3';
 
 function numeric(value) {
@@ -69,6 +69,11 @@ function formatDate(value) {
   }).format(date);
 }
 
+function chartPeriodLabel(point, interval) {
+  if (interval === 'month') return point.label;
+  return `${interval === 'week' ? 'Week of ' : ''}${formatDate(point.date)}`;
+}
+
 function comparisonCopy(comparison, type) {
   if (!comparison) return null;
   const absolute = Math.abs(numeric(comparison.delta));
@@ -89,13 +94,14 @@ function Comparison({ item, type, periodDays }) {
   );
 }
 
-function StatCard({ icon, title, value, unit, comparison, comparisonType, periodDays, support }) {
+function StatCard({ icon, title, value, unit, comparison, comparisonType, periodDays, support, recordedPeriod }) {
   return (
     <article className="progress-stat">
       <span className="progress-stat__icon" aria-hidden="true"><i className={`fa-solid ${icon}`} /></span>
       <div className="progress-stat__copy">
         <h2>{title}</h2>
         <strong>{value}<b>{unit}</b></strong>
+        {recordedPeriod && <small className="progress-stat__recorded-period">{recordedPeriod}</small>}
         {support || <Comparison item={comparison} type={comparisonType} periodDays={periodDays} />}
       </div>
     </article>
@@ -116,7 +122,7 @@ function ChartValues({ title, rangeLabel, interval, points, values, valueLabel, 
         <tbody>
           {points.map((point, index) => (
             <tr key={point.date}>
-              <th scope="row">{interval === 'month' ? point.label : `${interval === 'week' ? 'Week of ' : ''}${formatDate(point.date)}`}</th>
+              <th scope="row">{chartPeriodLabel(point, interval)}</th>
               <td>{formatValue(values[index])}</td>
             </tr>
           ))}
@@ -128,7 +134,7 @@ function ChartValues({ title, rangeLabel, interval, points, values, valueLabel, 
 
 function AccuracyChart({ chart, rangeLabel }) {
   const points = useMemo(() => chart?.accuracy || [], [chart]);
-  const hasData = points.some((point) => point.value !== null);
+  const hasData = points.some((point) => Number.isFinite(point.value));
   const data = useMemo(() => ({
     labels: points.map((point) => point.label),
     datasets: [{
@@ -245,7 +251,7 @@ function highlightValue(key, item) {
   return `${compactNumber(item.value)} reps`;
 }
 
-function Highlights({ highlights }) {
+function Highlights({ highlights, backTo }) {
   const items = Object.entries(highlightMeta);
   const hasAny = items.some(([key]) => highlights?.[key]);
   return (
@@ -253,7 +259,7 @@ function Highlights({ highlights }) {
       {hasAny ? <div className="progress-highlights__list">{items.map(([key, meta]) => {
         const item = highlights?.[key];
         return item ? (
-          <Link key={key} to={`/history/session/${encodeURIComponent(item.sessionId)}`} state={{ backTo: '/progress', backLabel: 'Back to Progress' }} aria-label={`View ${meta.title} session summary`}>
+          <Link key={key} to={`/history/session/${encodeURIComponent(item.sessionId)}`} state={{ backTo, backLabel: 'Back to Progress' }} aria-label={`View ${meta.title} session summary`}>
             <span className={`is-${meta.tone}`}><i className={`fa-solid ${meta.icon}`} /></span>
             <div><strong>{meta.title}</strong><small>on {formatDate(item.completedDate || item.completedAt)}</small></div>
             <b className={`is-${meta.tone}`}>{highlightValue(key, item)}</b>
@@ -331,8 +337,8 @@ function AccuracyDistribution({ distribution, rangeLabel }) {
 
 function StreakCard({ streak }) {
   return (
-    <Panel title="Streak Record" className="progress-streak">
-      <div><span><i className="fa-solid fa-fire" /></span><p><strong>{streak} {streak === 1 ? 'Day' : 'Days'}</strong><small>Longest workout streak</small><em>{streak ? 'Consecutive active workout days' : 'Complete workouts on consecutive days to start a streak.'}</em></p></div>
+    <Panel title="Longest Workout Streak" className="progress-streak">
+      <div><span aria-hidden="true"><i className="fa-solid fa-fire" /></span><p><strong>{streak} {streak === 1 ? 'day' : 'days'}</strong><small>{streak ? 'Consecutive days with a completed workout' : 'Complete workouts on consecutive days to start a streak.'}</small></p></div>
     </Panel>
   );
 }
@@ -341,12 +347,28 @@ function ProgressSkeleton() {
   return <div className="progress-skeleton" aria-label="Loading progress analytics">{Array.from({ length: 12 }, (_, index) => <span key={index} />)}</div>;
 }
 
+function ProgressEmpty({ range, onShowAllTime }) {
+  return (
+    <section className="progress-empty" aria-labelledby="progress-empty-title">
+      <h2 id="progress-empty-title">{range === 'all' ? 'No completed workouts yet' : 'No workouts in this range'}</h2>
+      <p>{range === 'all' ? 'Complete an exercise to see your workout time and any recorded form scores.' : 'Check all time for workouts outside this date range.'}</p>
+      {range === 'all'
+        ? <Link to="/exercises">Browse exercises</Link>
+        : <button type="button" onClick={onShowAllTime}>Show all time</button>}
+    </section>
+  );
+}
+
 export default function ProgressPage() {
-  const [range, setRange] = useState('30d');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rangeOption = RANGE_OPTIONS.find(({ key }) => key === searchParams.get('range')) || RANGE_OPTIONS[1];
+  const { key: range, label: rangeLabel } = rangeOption;
+  const backToProgress = range === '30d' ? '/progress' : `/progress?range=${range}`;
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const allTimeButtonRef = useRef(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -362,14 +384,31 @@ export default function ProgressPage() {
     return () => controller.abort();
   }, [range, attempt]);
 
-  const rangeLabel = RANGE_OPTIONS.find((option) => option.key === range)?.label || '30 Days';
+  const setRange = (nextRange) => {
+    const params = new URLSearchParams(searchParams);
+    if (nextRange === '30d') params.delete('range');
+    else params.set('range', nextRange);
+    setSearchParams(params, { replace: true, preventScrollReset: true });
+  };
   const stats = data?.stats;
   const comparisons = data?.comparison;
+  const scoredPeriods = data?.charts?.accuracy?.filter(({ value }) => Number.isFinite(value)) || [];
+  const singleAccuracy = scoredPeriods.length === 1 ? scoredPeriods[0] : null;
+  const averageAccuracy = singleAccuracy?.value ?? stats?.averageAccuracy;
   const allTimeSupport = range === 'all' ? <small className="progress-stat__support">All completed history</small> : null;
   const statCards = data ? [
-    { icon: 'fa-bullseye', title: 'Avg. Form Accuracy', value: stats.averageAccuracy == null ? '—' : compactNumber(stats.averageAccuracy), unit: stats.averageAccuracy == null ? '' : '%', comparison: comparisons?.averageAccuracy, comparisonType: 'accuracy', support: stats.averageAccuracy == null ? <small className="progress-stat__support">No accuracy data</small> : allTimeSupport },
+    {
+      icon: 'fa-bullseye',
+      title: 'Avg. Form Accuracy',
+      value: averageAccuracy == null ? '—' : compactNumber(averageAccuracy),
+      unit: averageAccuracy == null ? '' : '%',
+      recordedPeriod: singleAccuracy ? chartPeriodLabel(singleAccuracy, data.charts.interval) : null,
+      comparison: comparisons?.averageAccuracy,
+      comparisonType: 'accuracy',
+      support: averageAccuracy == null ? <small className="progress-stat__support">No accuracy data</small> : allTimeSupport,
+    },
     { icon: 'fa-calendar-days', title: 'Workout Consistency', value: `${stats.activeDays} / ${stats.dayCount}`, unit: 'Days', comparison: comparisons?.activeDays, comparisonType: 'days', support: allTimeSupport },
-    { icon: 'fa-dumbbell', title: 'Exercises Completed', value: stats.sessions, unit: 'Sessions', comparison: comparisons?.sessions, support: allTimeSupport },
+    { icon: 'fa-dumbbell', title: 'Exercise Sessions', value: stats.sessions, comparison: comparisons?.sessions, support: allTimeSupport },
     { icon: 'fa-clock', title: 'Total Workout Time', value: formatDuration(stats.totalDuration, true), unit: '', comparison: comparisons?.totalDuration, comparisonType: 'duration', support: allTimeSupport },
     { icon: 'fa-fire-flame-curved', title: 'Total Reps', value: compactNumber(stats.totalReps), unit: '', comparison: comparisons?.totalReps, support: allTimeSupport },
   ] : [];
@@ -379,31 +418,41 @@ export default function ProgressPage() {
       <Navbar activeItem="Progress" />
       <main className="progress-main">
         <header className="progress-hero">
-          <div className="progress-hero__content"><span className="progress-hero__eyebrow">PROGRESS</span><h1>Progress</h1><p>Track your improvement and stay motivated on your fitness journey.</p></div>
-          <div className="progress-range" role="group" aria-label="Progress time range">{RANGE_OPTIONS.map((option) => <button key={option.key} type="button" className={range === option.key ? 'is-active' : ''} aria-pressed={range === option.key} onClick={() => setRange(option.key)}>{option.label}</button>)}</div>
+          <div className="progress-hero__content"><h1>Progress</h1><p>Compare form accuracy, workout time, and how often you trained.</p></div>
+          <div className="progress-range" role="group" aria-label="Progress time range">
+            {RANGE_OPTIONS.map((option) => (
+              <button key={option.key} ref={option.key === 'all' ? allTimeButtonRef : undefined} type="button" className={range === option.key ? 'is-active' : ''} aria-pressed={range === option.key} onClick={() => setRange(option.key)}>
+                {option.label}
+              </button>
+            ))}
+          </div>
         </header>
 
         {error && <div className="progress-error" role="alert"><span>{error}</span><button type="button" onClick={() => setAttempt((value) => value + 1)}>Retry</button></div>}
         {loading && <ProgressSkeleton />}
-        {data && <>
+        {data && (stats.sessions > 0 ? <>
           <section className="progress-stats" aria-label={`${rangeLabel} progress statistics`}>{statCards.map((card) => <StatCard key={card.title} {...card} periodDays={comparisons?.periodDays} />)}</section>
 
-          <div className="progress-chart-grid">
-            <Panel title="Form Accuracy Over Time" aside={stats.averageAccuracy == null ? null : <span className="progress-panel-total">Avg: {compactNumber(stats.averageAccuracy)}%</span>}><AccuracyChart chart={data.charts} rangeLabel={rangeLabel} /></Panel>
+          <div className={`progress-chart-grid${singleAccuracy ? ' progress-chart-grid--single-score' : ''}`}>
+            {!singleAccuracy && (
+              <Panel title="Form Accuracy Over Time" aside={stats.averageAccuracy == null ? null : <span className="progress-panel-total">Avg: {compactNumber(stats.averageAccuracy)}%</span>}>
+                <AccuracyChart chart={data.charts} rangeLabel={rangeLabel} />
+              </Panel>
+            )}
             <Panel title="Workout Time (Minutes)" aside={<span className="progress-panel-total">Total: {formatDuration(stats.totalDuration, true)}</span>}><WorkoutTimeChart chart={data.charts} rangeLabel={rangeLabel} hasSessions={stats.sessions > 0} /></Panel>
           </div>
 
-          <div className="progress-middle-grid"><Consistency consistency={data.consistency} rangeLabel={rangeLabel} /><Highlights highlights={data.highlights} /></div>
+          <div className="progress-middle-grid"><Consistency consistency={data.consistency} rangeLabel={rangeLabel} /><Highlights highlights={data.highlights} backTo={backToProgress} /></div>
 
           <div className="progress-bottom-grid">
             <ExerciseProgress exercises={data.exercises} />
             <aside className="progress-sidebar"><AccuracyDistribution distribution={data.accuracyDistribution} rangeLabel={rangeLabel} /><StreakCard streak={data.consistency.longestStreak} /></aside>
           </div>
 
-          <section className={`progress-banner progress-banner--${data.banner.tone}`}>
-            <span><i className="fa-solid fa-trophy" /></span><div><h2>{data.banner.title}</h2><p>{data.banner.message}</p></div><i className="fa-solid fa-star" aria-hidden="true" />
-          </section>
-        </>}
+        </> : <ProgressEmpty range={range} onShowAllTime={() => {
+          setRange('all');
+          allTimeButtonRef.current?.focus();
+        }} />)}
       </main>
     </div>
   );

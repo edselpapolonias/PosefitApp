@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Navbar from '../../components/Navbar';
+import FitnessProfileOnboardingGate from '../../features/fitnessProfile/FitnessProfileOnboarding';
 import { getDashboard } from '../../services/dashboardService';
 import { workoutPlans } from '../workout-plans/workoutPlansData';
 import { beginnerScheduleByWeek } from '../workout-plans/details/beginnerFullBodyData';
 import { lowerBodyScheduleByWeek } from '../workout-plans/details/lowerBodyFocusData';
 import { coreUpperScheduleByWeek } from '../workout-plans/details/coreUpperBodyData';
+import { activePlanProgress, activePlanSchedule, localDateKey } from '../workout-plans/details/beginnerActivePlan';
 import { readWorkoutDaySession, workoutDaySessionId } from '../../services/workoutDaySessionService';
 import { formatTime } from '../../utils/formatters';
 import squatIcon from '../../images/icon-squat.png';
@@ -32,10 +34,6 @@ const recentWorkoutIcons = {
 const formatNumber = (value) => new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(value);
 const dateLabel = (date) => new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
 
-function planWorkout(plan, scheduledWorkout) {
-  return planSchedules[plan.id]?.[scheduledWorkout.week]?.find(({ id }) => id === scheduledWorkout.id) || null;
-}
-
 function workoutStatus(plan, workout) {
   if ((plan.completedWorkoutIds || []).includes(workout.id)) return 'completed';
   const serverSession = (plan.daySessions || []).find((session) => session.workoutId === workout.id);
@@ -47,17 +45,25 @@ export function dashboardWorkoutSelection(activePlans = [], today) {
   const plans = activePlans.filter((plan) => plan?.status === 'active' && planSchedules[plan.id]);
   if (!plans.length) return { mode: 'empty', items: [], plans: [] };
 
-  const scheduled = plans.flatMap((plan, planOrder) => (plan.schedule || []).flatMap((scheduledWorkout) => {
-    const workout = planWorkout(plan, scheduledWorkout);
-    if (!workout) return [];
-    return [{
+  const scheduled = plans.flatMap((plan, planOrder) => {
+    const weeks = activePlanSchedule(plan, planSchedules[plan.id]);
+    const { nextId } = activePlanProgress(plan, weeks);
+    const scheduledDates = new Map((plan.schedule || []).map(({ id, date }) => [id, date]));
+    const workouts = weeks.flatMap(({ workouts }) => workouts.map((workout) => ({
+      ...workout,
+      scheduledDate: scheduledDates.get(workout.id) || localDateKey(workout.date),
+    })));
+    const nextWorkout = workouts.find(({ id }) => id === nextId);
+
+    return workouts.filter(({ id }) => scheduledDates.has(id)).map((workout) => ({
       plan,
       planOrder,
-      route: planRoutes[plan.id] || '/workout-plans',
-      workout: { ...workout, scheduledDate: scheduledWorkout.date },
+      route: planRoutes[plan.id],
+      workout,
+      nextWorkout,
       status: workoutStatus(plan, workout),
-    }];
-  }));
+    }));
+  });
 
   const todayItems = scheduled.filter(({ workout }) => workout.scheduledDate === today);
   if (todayItems.length) return { mode: 'today', items: todayItems, plans };
@@ -65,9 +71,9 @@ export function dashboardWorkoutSelection(activePlans = [], today) {
   const upcoming = scheduled
     .filter(({ workout, status }) => workout.scheduledDate > today && status !== 'completed')
     .sort((left, right) => left.workout.scheduledDate.localeCompare(right.workout.scheduledDate) || left.planOrder - right.planOrder);
-  return upcoming.length
-    ? { mode: 'upcoming', items: [upcoming[0]], plans }
-    : { mode: 'rest', items: [], plans };
+  if (upcoming.length) return { mode: 'upcoming', items: [upcoming[0]], plans };
+  const overdue = scheduled.find(({ workout, nextWorkout }) => workout.id === nextWorkout?.id && workout.scheduledDate < today);
+  return overdue ? { mode: 'overdue', items: [overdue], plans } : { mode: 'rest', items: [], plans };
 }
 
 function SummaryCard({ title, value, unit, icon, tone, note }) {
@@ -93,7 +99,7 @@ function WorkoutTime({ data }) {
           </div>)}</div>
         </div>
       </div>
-      <p className="dashboard-insight"><i className="fa-regular fa-lightbulb" aria-hidden="true" /><span>{data.workoutsCompleted ? <>You averaged <strong>{formatNumber(data.totalSeconds / 60 / 7)} min</strong> per day across this week.</> : 'Your next workout starts a new chapter. Let’s get moving!'}</span></p>
+      <p className="dashboard-insight"><i className="fa-regular fa-clock" aria-hidden="true" /><span>{data.workoutsCompleted ? <>Daily average this week <strong>{formatNumber(data.totalSeconds / 60 / 7)} min</strong></> : 'No workout time recorded this week.'}</span></p>
     </> : <div className="dashboard-loading-area">Workout time will appear here.</div>}
   </section>;
 }
@@ -107,8 +113,7 @@ function LoginStreak({ data, error }) {
         {data?.days[index].loggedIn ? <i className="fa-solid fa-check" aria-hidden="true" /> : data?.days[index].date.slice(-2)}
       </span>
     </div>)}</div>
-    <p className="dashboard-streak__hint">Every day you show up counts.</p>
-    <div className="dashboard-streak__result"><i className="fa-regular fa-circle-check" aria-hidden="true" /><div><strong>{data ? `${data.currentStreak} ${data.currentStreak === 1 ? 'day' : 'days'} in a row!` : error ? 'Streak unavailable' : 'Loading streak…'}</strong><p>{data ? `Best recorded streak: ${data.bestStreak} ${data.bestStreak === 1 ? 'day' : 'days'}` : 'Your login history will appear here.'}</p></div></div>
+    <div className="dashboard-streak__result"><i className="fa-regular fa-circle-check" aria-hidden="true" /><div><strong>{data ? `${data.currentStreak} consecutive login ${data.currentStreak === 1 ? 'day' : 'days'}` : error ? 'Streak unavailable' : 'Loading streak…'}</strong>{data && <p>{`Longest streak: ${data.bestStreak} ${data.bestStreak === 1 ? 'day' : 'days'}`}</p>}</div></div>
   </section>;
 }
 
@@ -191,7 +196,7 @@ function RecentWorkouts({ sessions, loading, error }) {
     .filter((session) => recentWorkoutIcons[session.exercise])
     .slice(0, 3);
   return <section className="dashboard-panel dashboard-recent" aria-labelledby="recent-workouts-title" aria-busy={loading}>
-    <header><h2 id="recent-workouts-title">Recent Workouts</h2><Link to="/history">View All</Link></header>
+    <header><h2 id="recent-workouts-title">Recent Workouts</h2><Link to="/history">Workout history</Link></header>
     {loading ? <div className="dashboard-recent__skeleton" aria-label="Loading recent workouts">{[0, 1, 2].map((row) => <span key={row} />)}</div>
       : error ? <div className="dashboard-recent__empty dashboard-recent__empty--error"><i className="fa-solid fa-triangle-exclamation" aria-hidden="true" /><strong>Recent workouts unavailable</strong><p>Please try again when your connection is available.</p></div>
         : recent.length ? <div className="dashboard-recent__list">{recent.map((session) => <RecentWorkoutRow session={session} key={session.id} />)}</div>
@@ -204,7 +209,7 @@ function PlanPreview({ data, error }) {
   const signature = selection?.items.map(({ plan, workout, status }) => `${plan.instanceId}-${workout.id}-${status}`).join('|') || selection?.mode;
   const [slide, setSlide] = useState(0);
   useEffect(() => setSlide(0), [signature]);
-  const item = selection?.items[slide] || null;
+  const item = selection?.items[slide] || selection?.items[0];
   const slideCount = selection?.items.length || 0;
 
   let card;
@@ -216,7 +221,7 @@ function PlanPreview({ data, error }) {
   } else if (selection.mode === 'empty') {
     card = <section className="dashboard-panel dashboard-next dashboard-plan-state">
       <header><h2>Workout Plan</h2></header>
-      <div className="dashboard-plan-empty"><span><i className="fa-regular fa-calendar" aria-hidden="true" /></span><h3>No Active Plan</h3><p>You currently don't have an active workout plan. Choose a structured plan to begin your training.</p><Link className="dashboard-start" to="/workout-plans"><i className="fa-solid fa-compass" aria-hidden="true" />Browse Workout Plans</Link></div>
+      <div className="dashboard-plan-empty"><span><i className="fa-regular fa-calendar" aria-hidden="true" /></span><h3>No Active Plan</h3><p>Choose a plan to add workouts to your schedule.</p><Link className="dashboard-start" to="/workout-plans"><i className="fa-solid fa-compass" aria-hidden="true" />Browse Workout Plans</Link></div>
     </section>;
   } else if (selection.mode === 'rest') {
     const plan = selection.plans[0];
@@ -225,24 +230,31 @@ function PlanPreview({ data, error }) {
       <div className="dashboard-plan-empty"><span><i className="fa-solid fa-mug-hot" aria-hidden="true" /></span><span className="dashboard-preview-label">Rest Day</span><h3>{plan.name}</h3><p>No workout is scheduled for today, and this plan has no remaining future workout dates.</p><Link className="dashboard-start" to={planRoutes[plan.id]}><i className="fa-solid fa-calendar-days" aria-hidden="true" />View Active Plan</Link></div>
     </section>;
   } else {
-    const isToday = selection.mode === 'today';
     const completed = item.status === 'completed';
-    const inProgress = item.status === 'in_progress';
-    const buttonLabel = !isToday || completed ? 'View Active Plan' : inProgress ? 'Continue Workout' : 'Start Workout';
-    const buttonIcon = !isToday || completed ? 'fa-calendar-days' : inProgress ? 'fa-arrow-right' : 'fa-play';
+    const prerequisite = !completed && item.nextWorkout && item.nextWorkout.id !== item.workout.id ? item.nextWorkout : null;
+    const workout = prerequisite || item.workout;
+    const inProgress = (prerequisite ? workoutStatus(item.plan, workout) : item.status) === 'in_progress';
+    const isOverdue = Boolean(prerequisite) || selection.mode === 'overdue';
+    const isToday = selection.mode === 'today' && !prerequisite;
+    const heading = isOverdue ? 'Next Available Workout' : isToday ? "Today's Workout" : 'Up Next';
+    const statusLabel = completed ? 'Completed' : inProgress ? 'In Progress' : isOverdue ? 'Earlier Workout Due' : 'Rest Day · Up Next';
+    const workoutSearch = new URLSearchParams({ workout: workout.id }).toString();
     card = <section className="dashboard-panel dashboard-next">
-      <header><h2>{isToday ? "Today's Workout" : 'Up Next'}</h2>{slideCount > 1 && <span className="dashboard-plan-count" aria-live="polite">{slide + 1} / {slideCount}</span>}</header>
-      {(!isToday || completed || inProgress) && <span className={`dashboard-preview-label dashboard-preview-label--${completed ? 'completed' : inProgress ? 'progress' : 'upcoming'}`}>{completed ? 'Completed' : inProgress ? 'In Progress' : 'Rest Day · Up Next'}</span>}
+      <header><h2>{heading}</h2>{slideCount > 1 && <span className="dashboard-plan-count" aria-live="polite">{slide + 1} / {slideCount}</span>}</header>
+      {(!isToday || completed || inProgress) && <span className={`dashboard-preview-label dashboard-preview-label--${completed ? 'completed' : inProgress ? 'progress' : 'upcoming'}`}>{statusLabel}</span>}
       <h3>{item.plan.name}</h3>
-      <p className="dashboard-next__day">Week {item.workout.week} · {item.workout.day} · {dateLabel(item.workout.scheduledDate)}</p>
-      <div className="dashboard-next__estimate"><i className="fa-regular fa-clock" aria-hidden="true" /><span>Est. {item.workout.estimate}</span></div>
-      <Link className="dashboard-start" to={item.route}><i className={`fa-solid ${buttonIcon}`} aria-hidden="true" />{buttonLabel}</Link>
-      <div className="dashboard-next__icons" aria-label={`Exercises: ${item.workout.exercises.map(({ name }) => name).join(', ')}`}>
-        {item.workout.exercises.map((exercise) => <span key={exercise.exerciseId}><img decoding="async" src={exercise.icon} alt="" /></span>)}
-      </div>
-      <div className="dashboard-next__exercises">{item.workout.exercises.map((exercise) => <div key={exercise.exerciseId}>
-        <div><strong>{exercise.name}</strong><p>{exercise.prescription}</p></div>
-      </div>)}</div>
+      <p className="dashboard-next__day">Week {workout.week} · {workout.day} · {dateLabel(workout.scheduledDate)}</p>
+      {prerequisite && <p className="dashboard-next__reason">Complete this workout before the one scheduled for {item.workout.day}, {dateLabel(item.workout.scheduledDate)}.</p>}
+      <div className="dashboard-next__estimate"><i className="fa-regular fa-clock" aria-hidden="true" /><span>Est. {workout.estimate}</span></div>
+      <Link className="dashboard-start" to={`${item.route}?${workoutSearch}`}>View Workout<i className="fa-solid fa-arrow-right" aria-hidden="true" /></Link>
+      <ul className="dashboard-next__exercises" aria-label="Workout exercises">
+        {workout.exercises.map((exercise) => (
+          <li key={exercise.exerciseId}>
+            <img decoding="async" src={exercise.icon} alt="" />
+            <div><strong>{exercise.name}</strong><p>{exercise.prescription}</p></div>
+          </li>
+        ))}
+      </ul>
       {slideCount > 1 && <nav className="dashboard-plan-carousel" aria-label="Today's workout plans">
         <button type="button" aria-label="Previous workout plan" onClick={() => setSlide((slide - 1 + slideCount) % slideCount)}><i className="fa-solid fa-chevron-left" aria-hidden="true" /></button>
         <div aria-hidden="true">{selection.items.map(({ plan }, index) => <span className={index === slide ? 'is-active' : ''} key={plan.instanceId || plan.id} />)}</div>
@@ -283,14 +295,14 @@ export default function DashboardPage() {
     <main className="dashboard-main">
       <section className="dashboard-welcome" aria-labelledby="dashboard-page-title">
         <div className="dashboard-welcome__content">
-          <p className="dashboard-welcome__eyebrow">DASHBOARD</p>
           <h1 id="dashboard-page-title">Welcome Back{data?.firstName ? `, ${data.firstName}` : ''}</h1>
-          <p className="dashboard-welcome__intro">Here’s a clear look at your week and what’s next.</p>
+          <p className="dashboard-welcome__intro">This week’s activity and your workout schedule.</p>
         </div>
       </section>
       <div className="dashboard-layout">
         <PlanPreview data={data} error={error} />
         <div className="dashboard-primary">
+          <FitnessProfileOnboardingGate />
           {error && <div className="dashboard-error" role="alert">{error}<button onClick={() => setAttempt((value) => value + 1)}>Retry</button></div>}
           <div className="dashboard-stats" aria-busy={!data && !error}>
             <SummaryCard title="Total Workout Time" icon="fa-clock" tone="orange" value={data ? formatNumber(data.totalSeconds / 60) : '—'} unit={data ? 'min' : ''} note={data ? 'This week · Mon–Sun' : pending} />
@@ -301,7 +313,7 @@ export default function DashboardPage() {
           <div className="dashboard-analytics"><WorkoutTime data={data} /><LoginStreak data={data} error={error} /></div>
           <RecentWorkouts sessions={data?.recentWorkouts} loading={!data && !error} error={error} />
         </div>
-        <section className="dashboard-help"><i className="fa-solid fa-shield-halved" aria-hidden="true" /><div><h2>Need Help?</h2><p>Learn how to get the most out of PoseFit.</p><Link to="/exercises">View Guide <i className="fa-solid fa-arrow-right" aria-hidden="true" /></Link></div></section>
+        <section className="dashboard-help"><div><h2>Train on your own</h2><p>Set up a single exercise outside your plan.</p><Link to="/exercises">Browse exercises <i className="fa-solid fa-arrow-right" aria-hidden="true" /></Link></div></section>
       </div>
     </main>
   </div>;

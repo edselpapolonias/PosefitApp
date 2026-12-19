@@ -90,7 +90,7 @@ test('shows at most three real recent sessions with exact summary links and no c
   expect(screen.getByText('0%')).toBeInTheDocument();
   expect(screen.queryByText('Leg Raise')).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: /View Squat session summary/ })).toHaveAttribute('href', '/history/session/newest-squat');
-  expect(screen.getByRole('link', { name: 'View All' })).toHaveAttribute('href', '/history');
+  expect(screen.getByRole('link', { name: 'Workout history' })).toHaveAttribute('href', '/history');
   expect(screen.queryByText(/kcal|calories/i)).not.toBeInTheDocument();
 });
 
@@ -102,11 +102,19 @@ test('shows every exercise from the plan definition for the workout scheduled on
   const card = screen.getByRole('complementary', { name: 'Workout plan' });
   expect(within(card).getByRole('heading', { name: "Today's Workout" })).toBeInTheDocument();
   expect(within(card).getByRole('heading', { name: 'Beginner Full Body' })).toBeInTheDocument();
-  expect(within(card).getByLabelText('Exercises: Squat, Push-up, Plank').querySelectorAll('img')).toHaveLength(3);
-  expect(within(card).getByText('3 sets × 10 reps')).toBeInTheDocument();
-  expect(within(card).getByText('3 sets × 8 reps')).toBeInTheDocument();
-  expect(within(card).getByText('3 sets × 20 sec')).toBeInTheDocument();
-  expect(within(card).getByRole('link', { name: /Start Workout/ })).toHaveAttribute('href', '/workout-plans/beginner-full-body');
+  const exerciseList = within(card).getByRole('list', { name: 'Workout exercises' });
+  const rows = within(exerciseList).getAllByRole('listitem');
+  expect(rows).toHaveLength(3);
+  [
+    ['Squat', '3 sets × 10 reps'],
+    ['Push-up', '3 sets × 8 reps'],
+    ['Plank', '3 sets × 20 sec'],
+  ].forEach(([name, target], index) => {
+    expect(within(rows[index]).getByText(name)).toBeInTheDocument();
+    expect(within(rows[index]).getByText(target)).toBeInTheDocument();
+    expect(rows[index].querySelectorAll('img')).toHaveLength(1);
+  });
+  expect(within(card).getByRole('link', { name: 'View Workout' })).toHaveAttribute('href', '/workout-plans/beginner-full-body?workout=week-1-monday');
   expect(within(card).queryByRole('button', { name: 'Next workout plan' })).not.toBeInTheDocument();
 });
 
@@ -124,14 +132,34 @@ test('uses a stable carousel for same-day plans and reflects completed and in-pr
   const card = screen.getByRole('complementary', { name: 'Workout plan' });
   expect(within(card).getByText('1 / 2')).toBeInTheDocument();
   expect(within(card).getByText('Completed')).toBeInTheDocument();
-  expect(within(card).getByRole('link', { name: /View Active Plan/ })).toHaveAttribute('href', '/workout-plans/beginner-full-body');
+  expect(within(card).getByRole('link', { name: 'View Workout' })).toHaveAttribute('href', '/workout-plans/beginner-full-body?workout=week-1-monday');
 
   fireEvent.click(within(card).getByRole('button', { name: 'Next workout plan' }));
   expect(within(card).getByText('2 / 2')).toBeInTheDocument();
   expect(within(card).getByRole('heading', { name: 'Core & Upper Body' })).toBeInTheDocument();
   expect(within(card).getByText('In Progress')).toBeInTheDocument();
   expect(within(card).getByText('Leg Raise')).toBeInTheDocument();
-  expect(within(card).getByRole('link', { name: /Continue Workout/ })).toHaveAttribute('href', '/workout-plans/core-upper-body');
+  expect(within(card).getByRole('link', { name: 'View Workout' })).toHaveAttribute('href', '/workout-plans/core-upper-body?workout=core-upper-week-1-monday');
+});
+
+test('shows the earlier available workout when a scheduled workout depends on it', async () => {
+  const monday = activePlan('beginner-full-body', '2026-09-07');
+  getDashboard.mockResolvedValue({
+    ...data,
+    today: '2026-09-09',
+    activePlans: [{
+      ...monday,
+      startDate: '2026-09-07',
+      schedule: [...monday.schedule, { id: 'week-1-wednesday', week: 1, day: 'Wednesday', date: '2026-09-09' }],
+    }],
+  });
+  render(<DashboardPage />);
+
+  await screen.findByRole('heading', { name: 'Next Available Workout' });
+  const card = screen.getByRole('complementary', { name: 'Workout plan' });
+  expect(within(card).getByText('Week 1 · Monday · Sep 7')).toBeInTheDocument();
+  expect(within(card).getByText('Complete this workout before the one scheduled for Wednesday, Sep 9.')).toBeInTheDocument();
+  expect(within(card).getByRole('link', { name: 'View Workout' })).toHaveAttribute('href', '/workout-plans/beginner-full-body?workout=week-1-monday');
 });
 
 test('automatically selects the plan scheduled on today\'s actual date', async () => {
@@ -149,7 +177,7 @@ test('automatically selects the plan scheduled on today\'s actual date', async (
   const card = screen.getByRole('complementary', { name: 'Workout plan' });
   expect(within(card).getByRole('heading', { name: "Today's Workout" })).toBeInTheDocument();
   expect(within(card).getByText('3 sets × 8 reps each leg')).toBeInTheDocument();
-  expect(within(card).getByRole('link', { name: /Start Workout/ })).toHaveAttribute('href', '/workout-plans/lower-body-focus');
+  expect(within(card).getByRole('link', { name: 'View Workout' })).toHaveAttribute('href', '/workout-plans/lower-body-focus?workout=lower-body-week-1-tuesday');
   expect(within(card).queryByRole('button', { name: 'Next workout plan' })).not.toBeInTheDocument();
 });
 
@@ -165,7 +193,7 @@ test('does not treat a future start as today just because the weekday matches', 
   const card = screen.getByRole('complementary', { name: 'Workout plan' });
   expect(within(card).queryByRole('heading', { name: "Today's Workout" })).not.toBeInTheDocument();
   expect(within(card).getByText('Week 1 · Monday · Sep 14')).toBeInTheDocument();
-  expect(within(card).getByRole('link', { name: /View Active Plan/ })).toHaveAttribute('href', '/workout-plans/beginner-full-body');
+  expect(within(card).getByRole('link', { name: 'View Workout' })).toHaveAttribute('href', '/workout-plans/beginner-full-body?workout=week-1-monday');
 });
 
 test('chooses the nearest future workout when no active plan is scheduled today', async () => {
@@ -184,7 +212,7 @@ test('chooses the nearest future workout when no active plan is scheduled today'
   expect(within(card).getByRole('heading', { name: 'Up Next' })).toBeInTheDocument();
   expect(within(card).getByRole('heading', { name: 'Beginner Full Body' })).toBeInTheDocument();
   expect(within(card).getByText('Rest Day · Up Next')).toBeInTheDocument();
-  expect(within(card).getByRole('link', { name: /View Active Plan/ })).toHaveAttribute('href', '/workout-plans/beginner-full-body');
+  expect(within(card).getByRole('link', { name: 'View Workout' })).toHaveAttribute('href', '/workout-plans/beginner-full-body?workout=week-1-monday');
 });
 
 test('shows loading placeholders and distinguishes missing accuracy from recorded zero', async () => {

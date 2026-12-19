@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Navbar from '../../components/Navbar';
 import { fetchSessionCoachFeedback } from '../../services/aiCoachService';
 import { saveSessionAndGetComparison } from '../../services/sessionHistoryService';
@@ -17,6 +17,7 @@ import {
   workoutProgress,
 } from '../../services/workoutDaySessionService';
 import './SessionSummaryPage.css';
+import '../../components/SetBreakdownTable.css';
 
 function resolveSessionResult(incomingResult) {
   const storedResult = readLatestSessionResult();
@@ -34,15 +35,6 @@ function resolveSessionResult(incomingResult) {
     };
   }
   return normalizedIncoming;
-}
-
-function getStoredUserName() {
-  try {
-    const user = JSON.parse(localStorage.getItem('user')) || {};
-    return user.first_name || user.username || 'Athlete';
-  } catch {
-    return 'Athlete';
-  }
 }
 
 function formatCompletedDate(value) {
@@ -100,7 +92,7 @@ function comparisonRepTarget(snapshot) {
   return reps === null || reps === undefined ? '—' : `${reps}${snapshot.target.perLeg ? ' each leg' : ''}`;
 }
 
-function ProgressComparisonCard({ comparison, loading, error, exerciseName }) {
+function ProgressComparisonCard({ comparison, loading, exerciseName }) {
   const difference = Number(comparison?.differencePercentagePoints || 0);
   const magnitude = Math.abs(difference);
   const status = comparison?.status || '';
@@ -137,10 +129,10 @@ function ProgressComparisonCard({ comparison, loading, error, exerciseName }) {
           <span aria-hidden="true" />
           <p>Comparing with your previous {exerciseName} session...</p>
         </div>
-      ) : error || !comparison ? (
+      ) : !comparison ? (
         <div className="session-progress__state session-progress__error">
           <i className="fa-solid fa-circle-info" aria-hidden="true" />
-          <p>{error || 'Progress comparison is currently unavailable.'}</p>
+          <p>Progress comparison is currently unavailable.</p>
         </div>
       ) : !comparison.hasPrevious ? (
         <div className="session-progress__first">
@@ -186,21 +178,63 @@ function ProgressComparisonCard({ comparison, loading, error, exerciseName }) {
   );
 }
 
+function SessionSaveNotice({ status, historySessionId, completed, isPlanSet, onRetry }) {
+  const messageRef = useRef(null);
+  const inHistory = status === 'saved' && completed && !isPlanSet;
+  const isSaving = status === 'saving';
+  const failed = status === 'error';
+  let title;
+  let detail;
+
+  if (isSaving) {
+    title = 'Saving session…';
+  } else if (failed) {
+    title = 'Save couldn’t be confirmed';
+    detail = 'Your results are still available here. Retry to confirm the save.';
+  } else if (!completed) {
+    title = 'Partial session saved';
+    detail = 'History lists completed sessions.';
+  } else if (isPlanSet) {
+    title = 'Set saved';
+    detail = 'Plan sets appear in History after you finish the workout.';
+  } else {
+    title = 'Saved to History';
+  }
+
+  return (
+    <section className={`session-save-notice session-save-notice--${status}`} aria-label="Session save">
+      <div className="session-save-notice__message" role="status" ref={messageRef} tabIndex={-1}>
+        <i className={`fa-solid ${isSaving ? 'fa-clock' : failed ? 'fa-circle-exclamation' : 'fa-circle-check'}`} aria-hidden="true" />
+        <div>
+          <strong>{title}</strong>
+          {detail && <p>{detail}</p>}
+        </div>
+      </div>
+      {failed && <button type="button" onClick={() => { messageRef.current?.focus(); onRetry(); }}>Retry save</button>}
+      {inHistory && <Link to={`/history/session/${encodeURIComponent(historySessionId)}`}>View in History</Link>}
+    </section>
+  );
+}
+
 export default function SessionSummaryPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const incomingResult = location.state?.sessionResult;
   const incomingComparison = location.state?.comparison;
   const [sessionResult, setSessionResult] = useState(() => resolveSessionResult(incomingResult));
+  const [generatedFeedback, setGeneratedFeedback] = useState(null);
   const [feedbackLoading, setFeedbackLoading] = useState(false);
   const [feedbackError, setFeedbackError] = useState('');
-  const [comparison, setComparison] = useState(() => incomingComparison || null);
-  const [comparisonLoading, setComparisonLoading] = useState(Boolean(sessionResult && !incomingComparison));
-  const [comparisonError, setComparisonError] = useState('');
+  const [historySave, setHistorySave] = useState(null);
+  const [saveAttempt, setSaveAttempt] = useState(0);
   const [workoutOutcome, setWorkoutOutcome] = useState(null);
   const [workoutActionError, setWorkoutActionError] = useState('');
   const [finishingWorkout, setFinishingWorkout] = useState(false);
   const recordedWorkoutResultRef = useRef(null);
+  const currentSave = historySave?.resultId === sessionResult?.id ? historySave : null;
+  const newFeedback = generatedFeedback?.resultId === sessionResult?.id ? generatedFeedback?.feedback : null;
+  const sessionFeedback = sessionResult?.feedback || newFeedback;
+  const needsFeedbackSync = currentSave?.status === 'saved' && !currentSave.includedFeedback && Boolean(newFeedback);
 
   useEffect(() => {
     if (!incomingResult) return;
@@ -210,29 +244,30 @@ export default function SessionSummaryPage() {
   }, [incomingResult]);
 
   useEffect(() => {
-    if (!sessionResult?.id || incomingComparison) return;
+    if (!sessionResult?.id) return;
 
     let active = true;
-    setComparisonLoading(true);
-    setComparisonError('');
-
-    saveSessionAndGetComparison(sessionResult)
-      .then((progressComparison) => {
-        if (active) setComparison(progressComparison);
+    const feedback = sessionResult.feedback || readSessionFeedback(sessionResult.id);
+    const payload = feedback ? { ...sessionResult, feedback } : sessionResult;
+    saveSessionAndGetComparison(payload)
+      .then(({ sessionId, comparison }) => {
+        if (active) setHistorySave({ resultId: sessionResult.id, status: 'saved', sessionId, comparison, includedFeedback: Boolean(feedback) });
       })
       .catch(() => {
-        if (active) {
-          setComparisonError('Your session was saved locally, but progress comparison is currently unavailable.');
-        }
-      })
-      .finally(() => {
-        if (active) setComparisonLoading(false);
+        if (active) setHistorySave({ resultId: sessionResult.id, status: 'error' });
       });
 
     return () => {
       active = false;
     };
-  }, [sessionResult, incomingComparison]);
+  }, [sessionResult, saveAttempt]);
+
+  useEffect(() => {
+    if (needsFeedbackSync) {
+      // The History entry is confirmed. Late coach feedback updates that same entry.
+      saveSessionAndGetComparison({ ...sessionResult, feedback: newFeedback }).catch(() => {});
+    }
+  }, [needsFeedbackSync, sessionResult, newFeedback]);
 
   useEffect(() => {
     if (!sessionResult || sessionResult.feedback) return;
@@ -244,8 +279,7 @@ export default function SessionSummaryPage() {
     fetchSessionCoachFeedback(sessionResult)
       .then((feedback) => {
         if (!active || !feedback) return;
-        const updatedResult = { ...sessionResult, feedback };
-        setSessionResult(updatedResult);
+        setGeneratedFeedback({ resultId: sessionResult.id, feedback });
         updateStoredSessionFeedback(sessionResult.id, feedback);
       })
       .catch(() => {
@@ -286,8 +320,10 @@ export default function SessionSummaryPage() {
   const workoutContext = sessionResult.workoutContext;
   const exerciseId = sessionResult.exercise.id;
   const exerciseName = sessionResult.exercise.name;
-  const userName = getStoredUserName();
   const completed = sessionResult.status === 'completed';
+  const summaryTitle = workoutContext
+    ? `${exerciseName} set ${completed ? 'complete' : 'ended'}`
+    : `${exerciseName} session ${completed ? 'summary' : 'ended'}`;
   const completedAt = formatCompletedDate(sessionResult.completedAt);
   const totalSetsGoal = workoutContext?.totalSets || sessionResult.config?.totalSets || sessionResult.setResults.length || sessionResult.setsCompleted;
   const isPerLeg = Boolean(workoutContext?.target?.perLeg || sessionResult.config?.perLeg);
@@ -394,6 +430,25 @@ export default function SessionSummaryPage() {
           <span>Summary</span>
         </nav>
 
+        <header className="session-summary__heading">
+          <h1>{summaryTitle}</h1>
+          <div className="session-summary__date">
+            <span><i className="fa-regular fa-calendar" aria-hidden="true" />{completedAt.date}</span>
+            {completedAt.time && <span><i className="fa-regular fa-clock" aria-hidden="true" />{completedAt.time}</span>}
+          </div>
+        </header>
+
+        <SessionSaveNotice
+          status={currentSave?.status || 'saving'}
+          historySessionId={currentSave?.sessionId}
+          completed={completed}
+          isPlanSet={Boolean(workoutContext)}
+          onRetry={() => {
+            setHistorySave(null);
+            setSaveAttempt((attempt) => attempt + 1);
+          }}
+        />
+
         {workoutContext && (
           <section className="session-summary__plan-context" aria-label="Workout plan set">
             <div>
@@ -401,7 +456,6 @@ export default function SessionSummaryPage() {
               <strong>Week {workoutContext.week} · {workoutContext.workoutLabel || workoutContext.workoutDay}</strong>
             </div>
             <div>
-              <span>{completed ? 'Set completed' : 'Set ended'}</span>
               <strong>{exerciseName} · Set {workoutContext.currentSet} of {workoutContext.totalSets} · Round {workoutContext.currentRound}</strong>
             </div>
           </section>
@@ -416,38 +470,19 @@ export default function SessionSummaryPage() {
           </section>
         </section>
 
-        <section className="session-summary__middle">
-          <div className="session-summary__celebration">
-            <span className={`session-summary__status session-summary__status--${sessionResult.status}`}>
-              <i className={`fa-regular ${completed ? 'fa-circle-check' : 'fa-circle-stop'}`} aria-hidden="true" />
-              {completed ? 'Session Complete!' : 'Session Ended'}
-            </span>
-            <h1>{completed ? 'Great Job' : 'Nice Effort'}, {userName}!</h1>
-            <p>
-              {completed
-                ? `You've completed your ${exerciseName} session.`
-                : `Your ${exerciseName} session results are ready.`}
-              <br />
-              Keep it up and stay consistent!
-            </p>
-            <div className="session-summary__date">
-              <span><i className="fa-regular fa-calendar" aria-hidden="true" />{completedAt.date}</span>
-              {completedAt.time && <span><i className="fa-regular fa-clock" aria-hidden="true" />{completedAt.time}</span>}
-            </div>
-          </div>
-
+        <div className="session-summary__middle">
           <section className="session-breakdown">
             <h2>Set Breakdown</h2>
             {sessionResult.setResults.length > 0 ? (
               <div className="session-breakdown__scroll">
-                <table>
+                <table className="set-breakdown-table" aria-label="Set breakdown">
                   <thead>
                     <tr>
-                      <th>Set</th>
-                      <th>{isTimeBased ? 'Hold Time (Goal)' : 'Reps (Goal)'}</th>
-                      {!isTimeBased && <th>Invalid</th>}
-                      <th>Accuracy</th>
-                      <th>Result</th>
+                      <th scope="col">Set</th>
+                      <th scope="col" className="set-breakdown-table__value">{isTimeBased ? 'Hold Time (Goal)' : 'Reps (Goal)'}</th>
+                      {!isTimeBased && <th scope="col" className="set-breakdown-table__value">Invalid</th>}
+                      <th scope="col" className="set-breakdown-table__value">Accuracy</th>
+                      <th scope="col">Result</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -467,11 +502,11 @@ export default function SessionSummaryPage() {
                       const goal = isTimeBased ? holdGoal : sessionResult.config?.repsPerSet;
                       return (
                         <tr key={set.setNum || index}>
-                          <td>{workoutContext ? workoutContext.currentSet : set.setNum || index + 1}</td>
-                          <td>{achieved}{goal ? isPerLeg ? ` (Goal: ${goal} each)` : ` / ${isTimeBased ? formatTime(goal) : goal}` : ''}</td>
-                          {!isTimeBased && <td>{set.badReps || 0}</td>}
-                          <td className={`session-breakdown__accuracy session-breakdown__accuracy--${setResult.tone}`}>{setAccuracy}%</td>
-                          <td><span className={`session-breakdown__result session-breakdown__result--${setResult.tone}`}>{setResult.label}</span></td>
+                          <td className="set-breakdown-table__set">{workoutContext ? workoutContext.currentSet : set.setNum || index + 1}</td>
+                          <td className="set-breakdown-table__value">{achieved}{goal ? isPerLeg ? ` (Goal: ${goal} each)` : ` / ${isTimeBased ? formatTime(goal) : goal}` : ''}</td>
+                          {!isTimeBased && <td className="set-breakdown-table__value">{set.badReps || 0}</td>}
+                          <td className={`set-breakdown-table__value session-breakdown__accuracy session-breakdown__accuracy--${setResult.tone}`}>{setAccuracy}%</td>
+                          <td><span className={`set-breakdown-table__result session-breakdown__result session-breakdown__result--${setResult.tone}`}>{setResult.label}</span></td>
                         </tr>
                       );
                     })}
@@ -482,7 +517,7 @@ export default function SessionSummaryPage() {
               <p className="session-breakdown__empty">No set data was recorded for this session.</p>
             )}
           </section>
-        </section>
+        </div>
 
         <div className="session-summary__lower-grid">
           <section className="session-summary-card session-feedback">
@@ -495,8 +530,8 @@ export default function SessionSummaryPage() {
                     <span />
                     <p>Generating your form feedback...</p>
                   </div>
-                ) : sessionResult.feedback ? (
-                  <p className="session-feedback__paragraph">{sessionResult.feedback.feedbackParagraph}</p>
+                ) : sessionFeedback ? (
+                  <p className="session-feedback__paragraph">{sessionFeedback.feedbackParagraph}</p>
                 ) : (
                   <div className="session-feedback__unavailable">
                     <i className="fa-solid fa-circle-info" aria-hidden="true" />
@@ -507,7 +542,7 @@ export default function SessionSummaryPage() {
                 {sessionResult.formIssues.length ? sessionResult.formIssues.map((issue) => (
                   <div className="session-feedback__issue" key={issue.issueId}>
                     <strong>{issue.label}</strong>
-                    <p>{sessionResult.feedback?.issueFeedback?.find((item) => item.issueId === issue.issueId)?.advice || issue.advice}</p>
+                    <p>{sessionFeedback?.issueFeedback?.find((item) => item.issueId === issue.issueId)?.advice || issue.advice}</p>
                     <p><span>{issue.count} {issue.count === 1 ? 'occurrence' : 'occurrences'}</span></p>
                   </div>
                 )) : (
@@ -520,9 +555,8 @@ export default function SessionSummaryPage() {
           </section>
 
           <ProgressComparisonCard
-            comparison={comparison}
-            loading={comparisonLoading}
-            error={comparisonError}
+            comparison={currentSave?.comparison || incomingComparison}
+            loading={!currentSave && !incomingComparison}
             exerciseName={exerciseName}
           />
         </div>

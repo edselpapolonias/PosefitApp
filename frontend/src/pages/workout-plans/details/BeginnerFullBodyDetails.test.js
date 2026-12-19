@@ -10,7 +10,9 @@ jest.mock('../../../services/workoutPlanService', () => ({ fetchActiveWorkoutPla
 beforeAll(() => { HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); }; HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); }; });
 
 jest.mock('react-router-dom', () => ({
+  Link: ({ to, children, ...props }) => <a href={typeof to === 'string' ? to : to.search} {...props}>{children}</a>,
   useNavigate: () => mockNavigate,
+  useLocation: () => ({ search: '', key: 'test-location' }),
 }), { virtual: true });
 
 jest.mock('../../../components/Navbar', () => function MockNavbar({ activeItem }) {
@@ -24,8 +26,9 @@ describe('Beginner Full Body plan details', () => {
     sessionStorage.clear();
   });
 
-  test('numbers workout days continuously across weeks', () => {
+  test('numbers workout days continuously across weeks', async () => {
     render(<BeginnerFullBodyDetails />);
+    await screen.findByRole('button', { name: 'Start This Plan' });
 
     [1, 2, 3, 4, 1].forEach((week) => {
       fireEvent.click(screen.getByRole('tab', { name: `Week ${week}` }));
@@ -36,8 +39,9 @@ describe('Beginner Full Body plan details', () => {
     });
   });
 
-  test('shows all five current exercises and reuses the Exercise Selection push-up image', () => {
+  test('shows all five current exercises and reuses the Exercise Selection push-up image', async () => {
     render(<BeginnerFullBodyDetails />);
+    await screen.findByRole('button', { name: 'Start This Plan' });
 
     expect(screen.getByTestId('navbar')).toHaveTextContent('Workout Plans');
     expect(screen.getByAltText('Athlete demonstrating a push-up')).toHaveAttribute(
@@ -55,15 +59,22 @@ describe('Beginner Full Body plan details', () => {
     expect(screen.queryByText(/Sit-up/i)).not.toBeInTheDocument();
   });
 
-  test('week tabs replace the visible schedule with the correct progression', () => {
+  test('week tabs replace the visible schedule with the correct progression', async () => {
     render(<BeginnerFullBodyDetails />);
+    await screen.findByRole('button', { name: 'Start This Plan' });
 
     expect(screen.getByRole('tabpanel')).toHaveAttribute('data-week', '1');
     expect(screen.getByText(/Week 1: Foundation/)).toBeInTheDocument();
     expect(screen.getAllByText('2 sets × 8 reps each leg')).toHaveLength(2);
     expect(screen.getAllByText('3 sets × 20 sec')).toHaveLength(2);
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Week 2' }));
+    const firstWeek = screen.getByRole('tab', { name: 'Week 1' });
+    const secondWeek = screen.getByRole('tab', { name: 'Week 2' });
+    firstWeek.focus();
+    fireEvent.keyDown(firstWeek, { key: 'ArrowRight' });
+    expect(secondWeek).toHaveFocus();
+    expect(firstWeek).toHaveAttribute('tabindex', '-1');
+    expect(secondWeek).toHaveAttribute('tabindex', '0');
     expect(screen.getByRole('tabpanel')).toHaveAttribute('data-week', '2');
     expect(screen.getByText(/Week 2: Build Consistency/)).toBeInTheDocument();
     expect(screen.getAllByText('3 sets × 12 reps')).toHaveLength(3);
@@ -75,7 +86,7 @@ describe('Beginner Full Body plan details', () => {
     expect(screen.getAllByText('3 sets × 30 sec')).toHaveLength(2);
     expect(screen.getAllByText('3 sets × 10 reps each leg')).toHaveLength(2);
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Week 4' }));
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Week 3' }), { key: 'End' });
     expect(screen.getByRole('tabpanel')).toHaveAttribute('data-week', '4');
     expect(screen.getByText(/Week 4: Beginner Challenge/)).toBeInTheDocument();
     expect(screen.getAllByText('3 sets × 12 reps each leg')).toHaveLength(2);
@@ -118,7 +129,7 @@ describe('Beginner Full Body plan details', () => {
     mockStart.mockResolvedValue({ id: 'beginner-full-body', instanceId: 1, startDate: '2026-09-14', activeWeek: 1, completedWorkoutIds: [] });
     render(<BeginnerFullBodyDetails />);
     fireEvent.click(screen.getByRole('tab', { name: 'Week 3' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Start This Plan' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Start This Plan' }));
     expect(mockStart).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Start Plan' }));
     await waitFor(() => expect(screen.getByText(/Active Plan/)).toBeInTheDocument());
