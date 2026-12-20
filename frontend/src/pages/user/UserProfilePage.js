@@ -119,6 +119,7 @@ export default function UserProfilePage() {
   const [pendingExit, setPendingExit] = useState(null);
   const pageHeadingRef = useRef(null);
   const editHeadingRef = useRef(null);
+  const formFooterRef = useRef(null);
   const hasUnsavedChanges = editing && hasProfileChanges(form, toForm(data));
   const shouldBlockExit = hasUnsavedChanges || saving;
   const blocker = useBlocker(shouldBlockExit);
@@ -165,6 +166,14 @@ export default function UserProfilePage() {
       });
     return () => { active = false; };
   }, [loadAttempt]);
+
+  const revealFocusedField = ({ target }) => {
+    const footer = formFooterRef.current;
+    const field = target.closest('.fitness-choice') || target;
+    if (footer && field.getBoundingClientRect().bottom + 4 > footer.getBoundingClientRect().top) {
+      field.scrollIntoView?.({ block: 'center' });
+    }
+  };
 
   const updateForm = (key, value) => {
     setError('');
@@ -359,7 +368,7 @@ export default function UserProfilePage() {
               <span aria-hidden="true"><i className="fa-solid fa-user-pen" /></span>
               <div><h2 ref={editHeadingRef} tabIndex={-1}>Edit Profile</h2><p>Review your fitness details and save only the information that has changed.</p></div>
             </header>
-            <fieldset className="user-profile__form-fields" disabled={saving}>
+            <fieldset className="user-profile__form-fields" disabled={saving} onFocus={revealFocusedField}>
               <section className="user-profile__form-section">
                 <div className="user-profile__form-heading"><span>01</span><div><h2>Personal Details</h2><p>Keep your age accurate for your profile information.</p></div></div>
                 <div className="user-profile__age-field">
@@ -406,12 +415,13 @@ export default function UserProfilePage() {
               </section>
             </fieldset>
 
-            {error && <div className="user-profile__status is-error" role="alert"><i className="fa-solid fa-circle-exclamation" aria-hidden="true" />{error}</div>}
-
-            <div className="user-profile__form-actions">
-              <button type="button" className="is-cancel" onClick={cancelEditing} disabled={saving}>Cancel</button>
-              <button type="submit" className="is-save" disabled={saving}>{saving ? 'Saving...' : 'Save Changes'}</button>
-            </div>
+            <footer className="user-profile__form-footer" ref={formFooterRef}>
+              {error && <div className="user-profile__status is-error" role="alert"><i className="fa-solid fa-circle-exclamation" aria-hidden="true" />{error}</div>}
+              <div className="user-profile__form-actions">
+                <button type="button" className="is-cancel" onClick={cancelEditing} disabled={saving}>Cancel</button>
+                <button type="submit" className="is-save" disabled={saving}>{saving ? 'Saving...' : 'Save Changes'}</button>
+              </div>
+            </footer>
           </form>
         )}
       </main>

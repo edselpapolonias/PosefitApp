@@ -24,6 +24,13 @@ def _session_snapshot(session):
         return None
 
     configuration = session.configuration if isinstance(getattr(session, 'configuration', None), dict) else {}
+    analysis = getattr(session, 'analysis', {})
+    analysis = analysis if isinstance(analysis, dict) else {}
+    bad_reps = analysis.get('badReps')
+    attempt_reasons = [
+        {'reasons': rep['reasons']}
+        for rep in bad_reps if isinstance(rep, dict) and isinstance(rep.get('reasons'), list)
+    ] if isinstance(bad_reps, list) else []
     metric_type = getattr(session, 'metric_type', WorkoutSession.METRIC_REPS)
     target_sets = _configuration_value(configuration, 'totalSets', 'targetSets', 'sets')
     per_leg = bool(configuration.get('perLeg'))
@@ -63,6 +70,10 @@ def _session_snapshot(session):
         'metricType': metric_type,
         'accuracy': session.accuracy,
         'completedAt': session.completed_at.isoformat(),
+        'workoutType': 'plan_set' if getattr(session, 'workout_plan_day_session_id', None) else 'standalone',
+        'setResults': getattr(session, 'set_results', []),
+        'formIssues': getattr(session, 'form_issues', []),
+        'analysis': {'evaluatedSeconds': analysis.get('evaluatedSeconds'), 'badReps': attempt_reasons},
         'correctReps': correct_reps,
         'incorrectReps': incorrect_reps,
         'totalReps': total_reps,
@@ -202,8 +213,11 @@ def build_progress_comparison(current_session, previous_session=None):
         }
 
     previous = _session_snapshot(previous_session)
-    difference = current['accuracy'] - previous['accuracy']
-    if difference > 0:
+    scores_available = current['accuracy'] is not None and previous['accuracy'] is not None
+    difference = current['accuracy'] - previous['accuracy'] if scores_available else None
+    if difference is None:
+        comparison_status = 'unavailable'
+    elif difference > 0:
         comparison_status = 'improved'
     elif difference < 0:
         comparison_status = 'decreased'
@@ -248,5 +262,5 @@ def build_progress_comparison(current_session, previous_session=None):
             previous,
             same_configuration,
             volume,
-        ),
+        ) if scores_available else 'An accuracy change is unavailable because a score is missing.',
     }

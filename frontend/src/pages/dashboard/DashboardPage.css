@@ -949,7 +949,7 @@
   min-height: 270px;
   display: grid;
   place-items: center;
-  color: #758197;
+  color: var(--posefit-secondary-text);
   font-size: 13px;
 }
 

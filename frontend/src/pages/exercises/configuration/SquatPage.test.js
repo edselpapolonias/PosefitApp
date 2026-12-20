@@ -84,10 +84,22 @@ describe('Squat workout presets', () => {
     expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('15')).toBeInTheDocument();
     expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('45 sec')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Increase Reps per Set' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Restore Custom' }));
+    expect(screen.getByRole('heading', { name: 'Custom settings' })).toHaveFocus();
+    expect(screen.getByLabelText('Sets: 4')).toBeInTheDocument();
+    expect(screen.getByLabelText('Reps per Set: 11')).toBeInTheDocument();
+    expect(screen.getByLabelText('Rest Time: 60 sec')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Start Workout' }));
+    expect(mockNavigate).toHaveBeenCalledWith('/exercises/squat/start?sets=4&reps=11&rest=60', {
+      state: { workoutConfig: { sets: 4, reps: 11, rest: 60, preset: 'custom' } },
+    });
   });
 
   test('lets keyboard users tab from the selected Muscles tab into its panel', () => {
     render(<SquatPage />);
+    expect(screen.getByRole('complementary', { name: 'Tip', exact: true })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'About this Exercise' })).toBeInTheDocument();
     const overview = screen.getByRole('tab', { name: 'Overview' });
     const muscles = screen.getByRole('tab', { name: 'Muscles' });
     overview.focus();
@@ -99,6 +111,7 @@ describe('Squat workout presets', () => {
     const panel = screen.getByRole('tabpanel', { name: 'Muscles' });
     expect(panel).toHaveFocus();
     expect(within(panel).getByRole('heading', { name: 'Muscles Worked' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Muscles Worked' })).toContainElement(panel);
   });
 
   test('keeps the demonstration in workout setup and ahead of Start Workout when changing tabs', () => {

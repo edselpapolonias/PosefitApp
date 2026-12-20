@@ -498,6 +498,49 @@ class WorkoutSessionApiTests(TestCase):
         response = client.post('/api/users/sessions/complete/', {}, format='json')
         self.assertEqual(response.status_code, 403)
 
+    def test_missing_previous_score_does_not_prevent_save(self):
+        previous = self.create_session(
+            self.user, 'previous-without-score', 'squat', None, self.completed_at - timedelta(days=1),
+        )
+        previous.total_reps = 5
+        previous.set_results = [{'goodReps': 5}]
+        previous.analysis = {'badReps': [{'angle': 30, 'reasons': ['Camera Orientation Changed']}]}
+        previous.save()
+
+        response = self.client.post('/api/users/sessions/complete/', {
+            'id': 'current-squat', 'exercise': {'id': 'squat'}, 'status': 'completed',
+            'completedAt': self.completed_at.isoformat(), 'accuracy': 95, 'totalReps': 10,
+        }, format='json')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data['saved'])
+        comparison = response.data['comparison']
+        self.assertEqual(comparison['status'], 'unavailable')
+        self.assertIsNone(comparison['differencePercentagePoints'])
+        self.assertEqual(comparison['previous']['workoutType'], 'standalone')
+        self.assertEqual(comparison['previous']['setResults'], [{'goodReps': 5}])
+        self.assertEqual(
+            comparison['previous']['analysis']['badReps'],
+            [{'reasons': ['Camera Orientation Changed']}],
+        )
+        self.assertTrue(WorkoutSession.objects.filter(user=self.user, session_id='current-squat').exists())
+
+    def test_unexpected_comparison_failure_does_not_undo_saved_result(self):
+        with patch('users.views.build_progress_comparison', side_effect=RuntimeError('Comparison unavailable')):
+            with self.assertLogs('users.views', level='ERROR'):
+                response = self.client.post('/api/users/sessions/complete/', {
+                    'id': 'comparison-failed', 'exercise': {'id': 'squat'},
+                    'status': 'completed', 'accuracy': 95, 'totalReps': 10,
+                }, format='json')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data['saved'])
+        self.assertIsNone(response.data['comparison'])
+        self.assertEqual(
+            WorkoutSession.objects.get(user=self.user, session_id='comparison-failed').accuracy,
+            95,
+        )
+
     def test_login_csrf_token_allows_authenticated_session_save(self):
         client = APIClient(enforce_csrf_checks=True)
         login_response = client.post(

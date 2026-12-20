@@ -296,18 +296,58 @@
 
 .plan-history-state {
   min-height: 70vh;
+  padding: 24px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  color: #737b8b;
+  color: var(--posefit-secondary-text);
   text-align: center;
 }
 
 .plan-history-state > i { color: #f08a57; font-size: 36px; }
 .plan-history-state h1 { margin: 16px 0 6px; color: #222b3b; font-size: 22px; }
-.plan-history-state p { margin: 0 0 16px; font-size: 11px; }
-.plan-history-state a { color: #e6500a; font-size: 11px; font-weight: 600; }
+.plan-history-state p { margin: 0 0 16px; font-size: 14px; }
+
+.plan-history-state__actions {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.plan-history-state__actions :is(button, a) {
+  min-height: 44px;
+  padding: 8px 14px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.plan-history-state__actions button {
+  color: #fff;
+  background: var(--posefit-action);
+  border: 1px solid var(--posefit-action);
+  cursor: pointer;
+}
+
+.plan-history-state__actions button:hover:not([aria-disabled="true"]) {
+  background: var(--posefit-action-hover);
+  border-color: var(--posefit-action-hover);
+}
+
+.plan-history-state__actions button[aria-disabled="true"] { cursor: progress; }
+.plan-history-state__actions a { color: var(--posefit-action); }
+.plan-history-state__actions a:hover { text-decoration: underline; }
+
+.plan-history-state__actions :is(button, a):focus-visible {
+  outline: 2px solid var(--posefit-action);
+  outline-offset: 2px;
+}
 
 @media (max-width: 1050px) {
   .plan-history-week > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }

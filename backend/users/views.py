@@ -32,7 +32,10 @@ from .coach_feedback_service import (
     generate_exercise_coach_feedback,
 )
 import datetime
+import logging
 import os
+
+logger = logging.getLogger(__name__)
 
 
 def log_debug(message):
@@ -415,8 +418,12 @@ def complete_workout_session(request):
         workout_session.full_clean()
         workout_session.save()
 
+    comparison = None
+    try:
         previous_session = find_previous_completed_session(workout_session)
         comparison = build_progress_comparison(workout_session, previous_session)
+    except Exception:
+        logger.exception('Unable to compare a saved workout session.')
 
     return Response({
         'sessionId': workout_session.session_id,

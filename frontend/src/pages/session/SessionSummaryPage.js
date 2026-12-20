@@ -1,16 +1,24 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Navbar from '../../components/Navbar';
-import { fetchSessionCoachFeedback } from '../../services/aiCoachService';
+import SessionCoaching from '../../components/SessionCoaching';
+import useSessionCoaching from '../../hooks/useSessionCoaching';
+import { hasTrackingInterruptions, TRACKING_ACCURACY_NOTE } from '../../services/formIssues';
+import { confirmCoachingSave, requestSessionCoaching, sessionCoachingOwner, syncSessionCoaching } from '../../services/sessionCoachingService';
 import { saveSessionAndGetComparison } from '../../services/sessionHistoryService';
 import {
   createSessionResult,
+  hasEvaluatedMovement,
   readLatestSessionResult,
   readSessionFeedback,
+  recordedHoldTime,
+  recordedRepCount,
+  recordedRepTotals,
+  recordedSetAccuracy,
+  recordedSetHoldTime,
   saveLatestSessionResult,
-  updateStoredSessionFeedback,
 } from '../../services/summaryService';
-import { formatTime } from '../../utils/formatters';
+import { formatCountedReps, formatTime } from '../../utils/formatters';
 import {
   finishWorkoutDay,
   recordWorkoutSetResult,
@@ -66,7 +74,7 @@ function SummaryMetric({ icon, value, label, detail, secondaryDetail, tone = '' 
         <i className={`fa-solid ${icon}`} />
       </span>
       <div className="summary-metric__content">
-        <strong>{value}</strong>
+        <strong className={value === null ? 'summary-metric__unevaluated' : undefined}>{value ?? 'Form not evaluated'}</strong>
         <span>{label}</span>
         {detail && <small>{detail}</small>}
         {secondaryDetail && <small className="summary-metric__secondary">{secondaryDetail}</small>}
@@ -92,32 +100,77 @@ function comparisonRepTarget(snapshot) {
   return reps === null || reps === undefined ? '—' : `${reps}${snapshot.target.perLeg ? ' each leg' : ''}`;
 }
 
-function ProgressComparisonCard({ comparison, loading, exerciseName }) {
-  const difference = Number(comparison?.differencePercentagePoints || 0);
+function comparisonDate(snapshot) {
+  return snapshot.completedAt && !Number.isNaN(Date.parse(snapshot.completedAt))
+    ? formatCompletedDate(snapshot.completedAt).date
+    : 'Date unavailable';
+}
+
+function comparisonWorkoutType(snapshot) {
+  if (snapshot.workoutType === 'plan_set') return 'Workout plan set';
+  if (snapshot.workoutType === 'standalone') return 'Standalone workout';
+  return 'Workout type unavailable';
+}
+
+function ProgressComparisonCard({ comparison, loading, exerciseId, exerciseName, trackingInterrupted }) {
+  const difference = comparison?.differencePercentagePoints;
   const magnitude = Math.abs(difference);
-  const status = comparison?.status || '';
-  const differenceLabel = status === 'no_change'
+  const direction = difference === 0 ? 'no_change' : difference > 0 ? 'improved' : 'decreased';
+  const differenceLabel = difference === 0
     ? 'No change'
-    : `${magnitude} percentage ${magnitude === 1 ? 'point' : 'points'}`;
+    : `${difference > 0 ? 'Up' : 'Down'} ${magnitude} percentage ${magnitude === 1 ? 'point' : 'points'}`;
   const current = comparison?.current;
   const previous = comparison?.previous;
   const isTimeBased = current?.metricType === 'time';
+  const currentReps = current && !isTimeBased ? recordedRepTotals(current) : null;
+  const previousReps = previous && !isTimeBased ? recordedRepTotals(previous) : null;
+  const currentEvaluated = current && hasEvaluatedMovement(current);
+  const previousEvaluated = previous && hasEvaluatedMovement(previous);
+  const currentInterrupted = trackingInterrupted || (current && hasTrackingInterruptions({ ...current, exercise: exerciseId }));
+  const previousInterrupted = previous && hasTrackingInterruptions({ ...previous, exercise: exerciseId });
+  const accuracyLabel = currentInterrupted || previousInterrupted ? 'Recorded Accuracy' : 'Form Accuracy';
+  const currentAccuracy = current && recordedRepCount(current.accuracy);
+  const previousAccuracy = previous && recordedRepCount(previous.accuracy);
+  let comparisonNotice;
+  if (currentInterrupted) {
+    const affectedSessions = previousInterrupted ? 'both sessions' : 'the current session';
+    comparisonNotice = `Camera tracking was interrupted in ${affectedSessions}. An accuracy change is unavailable.`;
+  } else if (previousInterrupted) {
+    comparisonNotice = 'Camera tracking was interrupted in the previous session. An accuracy change is unavailable.';
+  } else if (!currentEvaluated) {
+    comparisonNotice = 'No evaluated movement was recorded in the current comparison result. An accuracy change is unavailable.';
+  } else if (!previousEvaluated) {
+    comparisonNotice = 'No evaluated movement was recorded in the previous session. An accuracy change is unavailable.';
+  } else if (current?.metricType && previous.metricType && current.metricType !== previous.metricType) {
+    comparisonNotice = 'The sessions recorded different types of results. An accuracy change is unavailable.';
+  } else if (currentAccuracy == null || previousAccuracy == null) {
+    comparisonNotice = 'An accuracy change is unavailable because a score is missing.';
+  } else if (!Number.isFinite(difference)) {
+    comparisonNotice = 'An accuracy change is currently unavailable.';
+  }
+
   const comparisonRows = current && previous
-    ? isTimeBased
-      ? [
-          { label: 'Form Accuracy', current: comparisonValue(current.accuracy, '%'), previous: comparisonValue(previous.accuracy, '%') },
-          { label: 'Target Hold', current: comparisonValue(current.target?.holdSecondsPerSet, ' sec'), previous: comparisonValue(previous.target?.holdSecondsPerSet, ' sec') },
-          { label: 'Target Sets', current: comparisonValue(current.target?.sets), previous: comparisonValue(previous.target?.sets) },
+    ? [
+        { label: 'Date', current: comparisonDate(current), previous: comparisonDate(previous) },
+        { label: 'Workout Type', current: comparisonWorkoutType(current), previous: comparisonWorkoutType(previous) },
+        isTimeBased
+          ? { label: 'Target Hold per Set', current: comparisonValue(current.target?.holdSecondsPerSet, ' sec'), previous: comparisonValue(previous.target?.holdSecondsPerSet, ' sec') }
+          : { label: 'Target Reps per Set', current: comparisonRepTarget(current), previous: comparisonRepTarget(previous) },
+        { label: 'Target Sets', current: comparisonValue(current.target?.sets), previous: comparisonValue(previous.target?.sets) },
+        ...(isTimeBased ? [
           { label: 'Actual Hold', current: comparisonRatio(current.completed?.holdTime, current.target?.totalHoldTime, formatTime), previous: comparisonRatio(previous.completed?.holdTime, previous.target?.totalHoldTime, formatTime) },
-          { label: 'Completed Sets', current: comparisonRatio(current.completed?.sets, current.target?.sets), previous: comparisonRatio(previous.completed?.sets, previous.target?.sets) },
-        ]
-      : [
-          { label: 'Form Accuracy', current: comparisonValue(current.accuracy, '%'), previous: comparisonValue(previous.accuracy, '%') },
-          { label: 'Target Reps', current: comparisonRepTarget(current), previous: comparisonRepTarget(previous) },
-          { label: 'Target Sets', current: comparisonValue(current.target?.sets), previous: comparisonValue(previous.target?.sets) },
-          { label: 'Completed Reps', current: comparisonRatio(current.completed?.reps, current.target?.totalReps), previous: comparisonRatio(previous.completed?.reps, previous.target?.totalReps) },
-          { label: 'Completed Sets', current: comparisonRatio(current.completed?.sets, current.target?.sets), previous: comparisonRatio(previous.completed?.sets, previous.target?.sets) },
-        ]
+        ] : [
+          { label: 'Counted Reps / Goal', current: formatCountedReps(currentReps.counted, current.target?.totalReps), previous: formatCountedReps(previousReps.counted, previous.target?.totalReps) },
+          { label: 'Attempts', current: comparisonValue(currentReps.attempts), previous: comparisonValue(previousReps.attempts) },
+        ]),
+        { label: 'Completed Sets', current: comparisonRatio(current.completed?.sets, current.target?.sets), previous: comparisonRatio(previous.completed?.sets, previous.target?.sets) },
+        {
+          label: accuracyLabel,
+          current: currentEvaluated ? comparisonValue(currentAccuracy, '%') : 'Not evaluated',
+          previous: previousEvaluated ? comparisonValue(previousAccuracy, '%') : 'Not evaluated',
+          score: true,
+        },
+      ]
     : [];
 
   return (
@@ -129,7 +182,7 @@ function ProgressComparisonCard({ comparison, loading, exerciseName }) {
           <span aria-hidden="true" />
           <p>Comparing with your previous {exerciseName} session...</p>
         </div>
-      ) : !comparison ? (
+      ) : !comparison || (comparison.hasPrevious && (!current || !previous)) ? (
         <div className="session-progress__state session-progress__error">
           <i className="fa-solid fa-circle-info" aria-hidden="true" />
           <p>Progress comparison is currently unavailable.</p>
@@ -145,6 +198,7 @@ function ProgressComparisonCard({ comparison, loading, exerciseName }) {
       ) : (
         <div className="session-progress__content">
           <p className="session-progress__subtitle">{comparison.title}</p>
+          {comparisonNotice && <p className="session-progress__notice">{comparisonNotice}</p>}
           <div className="session-progress__matrix" role="table" aria-label={`${exerciseName} session comparison`}>
             <div className="session-progress__matrix-row session-progress__matrix-header" role="row">
               <span role="columnheader">Metric</span>
@@ -152,7 +206,7 @@ function ProgressComparisonCard({ comparison, loading, exerciseName }) {
               <span role="columnheader">Previous</span>
             </div>
             {comparisonRows.map((row) => (
-              <div className="session-progress__matrix-row" role="row" key={row.label}>
+              <div className={`session-progress__matrix-row${row.score ? ' session-progress__matrix-score' : ''}`} role="row" key={row.label}>
                 <span role="rowheader">{row.label}</span>
                 <strong role="cell">{row.current}</strong>
                 <strong role="cell">{row.previous}</strong>
@@ -162,16 +216,17 @@ function ProgressComparisonCard({ comparison, loading, exerciseName }) {
           <span className={`session-progress__configuration session-progress__configuration--${comparison.configurationStatus || 'configuration_unavailable'}`}>
             {comparison.configurationLabel || 'Workout Configuration Unavailable'}
           </span>
-          <div
-            className={`session-progress__difference session-progress__difference--${status}`}
-            aria-label={status === 'no_change' ? 'No change' : `${status} by ${differenceLabel}`}
-          >
-            <span aria-hidden="true">
-              <i className={`fa-solid ${status === 'no_change' ? 'fa-minus' : difference > 0 ? 'fa-arrow-up' : 'fa-arrow-down'}`} />
-            </span>
-            <strong>{differenceLabel}</strong>
-          </div>
-          <p className="session-progress__message">{comparison.message}</p>
+          {!comparisonNotice && (
+            <>
+              <div className={`session-progress__difference session-progress__difference--${direction}`}>
+                <span aria-hidden="true">
+                  <i className={`fa-solid ${difference === 0 ? 'fa-minus' : difference > 0 ? 'fa-arrow-up' : 'fa-arrow-down'}`} />
+                </span>
+                <strong>{differenceLabel}</strong>
+              </div>
+              <p className="session-progress__message">{comparison.message}</p>
+            </>
+          )}
         </div>
       )}
     </section>
@@ -217,14 +272,13 @@ function SessionSaveNotice({ status, historySessionId, completed, isPlanSet, onR
 }
 
 export default function SessionSummaryPage() {
+  const trackingNoteId = useId();
+  const workoutActionDetailId = useId();
   const location = useLocation();
   const navigate = useNavigate();
   const incomingResult = location.state?.sessionResult;
   const incomingComparison = location.state?.comparison;
   const [sessionResult, setSessionResult] = useState(() => resolveSessionResult(incomingResult));
-  const [generatedFeedback, setGeneratedFeedback] = useState(null);
-  const [feedbackLoading, setFeedbackLoading] = useState(false);
-  const [feedbackError, setFeedbackError] = useState('');
   const [historySave, setHistorySave] = useState(null);
   const [saveAttempt, setSaveAttempt] = useState(0);
   const [workoutOutcome, setWorkoutOutcome] = useState(null);
@@ -232,9 +286,7 @@ export default function SessionSummaryPage() {
   const [finishingWorkout, setFinishingWorkout] = useState(false);
   const recordedWorkoutResultRef = useRef(null);
   const currentSave = historySave?.resultId === sessionResult?.id ? historySave : null;
-  const newFeedback = generatedFeedback?.resultId === sessionResult?.id ? generatedFeedback?.feedback : null;
-  const sessionFeedback = sessionResult?.feedback || newFeedback;
-  const needsFeedbackSync = currentSave?.status === 'saved' && !currentSave.includedFeedback && Boolean(newFeedback);
+  const coaching = useSessionCoaching(sessionResult);
 
   useEffect(() => {
     if (!incomingResult) return;
@@ -247,11 +299,15 @@ export default function SessionSummaryPage() {
     if (!sessionResult?.id) return;
 
     let active = true;
+    const owner = sessionCoachingOwner();
     const feedback = sessionResult.feedback || readSessionFeedback(sessionResult.id);
     const payload = feedback ? { ...sessionResult, feedback } : sessionResult;
+    const coachingRequest = requestSessionCoaching(sessionResult, owner);
     saveSessionAndGetComparison(payload)
       .then(({ sessionId, comparison }) => {
-        if (active) setHistorySave({ resultId: sessionResult.id, status: 'saved', sessionId, comparison, includedFeedback: Boolean(feedback) });
+        if (active) setHistorySave({ resultId: sessionResult.id, status: 'saved', sessionId, comparison });
+        if (feedback) confirmCoachingSave(sessionResult.id, owner);
+        else if (coachingRequest) coachingRequest.then((generated) => syncSessionCoaching(sessionResult, generated, owner));
       })
       .catch(() => {
         if (active) setHistorySave({ resultId: sessionResult.id, status: 'error' });
@@ -261,39 +317,6 @@ export default function SessionSummaryPage() {
       active = false;
     };
   }, [sessionResult, saveAttempt]);
-
-  useEffect(() => {
-    if (needsFeedbackSync) {
-      // The History entry is confirmed. Late coach feedback updates that same entry.
-      saveSessionAndGetComparison({ ...sessionResult, feedback: newFeedback }).catch(() => {});
-    }
-  }, [needsFeedbackSync, sessionResult, newFeedback]);
-
-  useEffect(() => {
-    if (!sessionResult || sessionResult.feedback) return;
-
-    let active = true;
-    setFeedbackLoading(true);
-    setFeedbackError('');
-
-    fetchSessionCoachFeedback(sessionResult)
-      .then((feedback) => {
-        if (!active || !feedback) return;
-        setGeneratedFeedback({ resultId: sessionResult.id, feedback });
-        updateStoredSessionFeedback(sessionResult.id, feedback);
-      })
-      .catch(() => {
-        if (!active) return;
-        setFeedbackError('Your session was completed successfully. AI generated form feedback is currently unavailable.');
-      })
-      .finally(() => {
-        if (active) setFeedbackLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [sessionResult]);
 
   useEffect(() => {
     if (!sessionResult?.workoutContext) return;
@@ -327,25 +350,45 @@ export default function SessionSummaryPage() {
   const completedAt = formatCompletedDate(sessionResult.completedAt);
   const totalSetsGoal = workoutContext?.totalSets || sessionResult.config?.totalSets || sessionResult.setResults.length || sessionResult.setsCompleted;
   const isPerLeg = Boolean(workoutContext?.target?.perLeg || sessionResult.config?.perLeg);
-  const repsGoal = sessionResult.config?.repsPerSet
-    ? (workoutContext ? sessionResult.config.repsPerSet : totalSetsGoal * sessionResult.config.repsPerSet)
-    : null;
+  const repsPerSet = workoutContext?.target?.reps || sessionResult.config?.repsPerSet;
+  const repGoalSets = workoutContext ? 1 : totalSetsGoal;
+  const repsGoal = repsPerSet && repGoalSets ? repsPerSet * repGoalSets * (isPerLeg ? 2 : 1) : null;
+  const { counted, attempts } = recordedRepTotals(sessionResult);
   const holdGoal = sessionResult.config?.holdSecondsPerSet || sessionResult.config?.holdTime || null;
-  const overallResult = resultLabel(sessionResult.accuracy);
+  const holdTime = recordedHoldTime(sessionResult.totalHoldTime);
+  const evaluated = hasEvaluatedMovement(sessionResult);
+  const trackingInterrupted = evaluated && hasTrackingInterruptions(sessionResult);
+  const overallResult = evaluated && !trackingInterrupted ? resultLabel(sessionResult.accuracy) : null;
+  const formAccuracyMetric = {
+    icon: 'fa-bullseye',
+    value: evaluated ? `${sessionResult.accuracy}%` : null,
+    label: trackingInterrupted ? 'Recorded Accuracy' : 'Form Accuracy',
+    detail: overallResult?.label,
+    tone: overallResult?.tone,
+  };
   const completedSetNumber = workoutContext?.currentSet || sessionResult.setsCompleted;
   const planProgress = workoutProgress(workoutOutcome?.session);
   const nextContext = workoutOutcome?.next?.workoutContext;
+  const nextExercise = nextContext && workoutOutcome.session.exercises[nextContext.currentExerciseIndex];
+  const nextTarget = nextContext?.target;
+  const nextAction = !completed ? 'Resume Set' : nextContext?.currentExercise === exerciseId ? 'Next Set' : 'Next Exercise';
+  let workoutActionDetail;
+  if (workoutOutcome?.complete) workoutActionDetail = 'All sets completed';
+  else if (nextTarget?.metricType === 'time') workoutActionDetail = `Target: ${nextTarget.duration} sec`;
+  else if (nextTarget) workoutActionDetail = `Target: ${nextTarget.reps} reps${nextTarget.perLeg ? ' each leg' : ''}`;
 
   const continueWorkout = async () => {
+    if (finishingWorkout) return;
     setWorkoutActionError('');
     if (workoutOutcome?.complete) {
       setFinishingWorkout(true);
       try {
-        await workoutOutcome.syncPromise;
+        // Let the initial save settle before Finish replays the locally recorded sets.
+        await workoutOutcome.syncPromise.catch(() => {});
         const { session } = await finishWorkoutDay(workoutContext.workoutSessionId);
         navigate(session.detailsRoute || workoutContext.detailsRoute || '/workout-plans', { replace: true });
-      } catch (failure) {
-        setWorkoutActionError(failure.response?.data?.error || failure.message || 'Unable to finish this workout. Please try again.');
+      } catch {
+        setWorkoutActionError('Couldn’t finish the workout. Select Finish Workout to try again.');
         setFinishingWorkout(false);
       }
       return;
@@ -362,9 +405,9 @@ export default function SessionSummaryPage() {
     ? [
         {
           icon: 'fa-stopwatch',
-          value: formatTime(sessionResult.totalHoldTime),
+          value: holdTime === null ? '—' : formatTime(holdTime),
           label: 'Total Hold Time',
-          detail: holdGoal ? `Goal: ${formatTime(holdGoal * (workoutContext ? 1 : totalSetsGoal))}` : 'Recorded hold time',
+          detail: holdTime === null ? 'Hold time not recorded' : holdGoal ? `Goal: ${formatTime(holdGoal * (workoutContext ? 1 : totalSetsGoal))}` : 'Recorded hold time',
         },
         {
           icon: 'fa-clock',
@@ -378,21 +421,15 @@ export default function SessionSummaryPage() {
           label: workoutContext ? 'Plan Set' : 'Sets Completed',
           detail: workoutContext ? `Round ${workoutContext.currentRound}` : totalSetsGoal ? `Goal: ${totalSetsGoal} sets` : null,
         },
-        {
-          icon: 'fa-bullseye',
-          value: `${sessionResult.accuracy}%`,
-          label: 'Form Accuracy',
-          detail: overallResult.label,
-          tone: overallResult.tone,
-        },
+        formAccuracyMetric,
       ]
     : [
         {
           icon: 'fa-rotate',
-          value: sessionResult.totalReps,
-          label: 'Total Reps',
-          detail: repsGoal ? `Goal: ${repsGoal} reps${isPerLeg ? ' each leg' : ''}` : null,
-          secondaryDetail: `${sessionResult.correctReps} correct / ${sessionResult.incorrectReps} incorrect`,
+          value: formatCountedReps(counted, repsGoal),
+          label: repsGoal ? 'Counted Reps / Goal' : 'Counted Reps',
+          detail: attempts === null ? null : `${attempts} ${attempts === 1 ? 'attempt' : 'attempts'}`,
+          secondaryDetail: isPerLeg && repsGoal ? `Goal: ${repsPerSet * repGoalSets} reps each leg` : null,
         },
         {
           icon: 'fa-clock',
@@ -406,13 +443,7 @@ export default function SessionSummaryPage() {
           label: workoutContext ? 'Plan Set' : 'Sets Completed',
           detail: workoutContext ? `Round ${workoutContext.currentRound}` : totalSetsGoal ? `Goal: ${totalSetsGoal} sets` : null,
         },
-        {
-          icon: 'fa-bullseye',
-          value: `${sessionResult.accuracy}%`,
-          label: 'Form Accuracy',
-          detail: overallResult.label,
-          tone: overallResult.tone,
-        },
+        formAccuracyMetric,
       ];
 
   return (
@@ -451,15 +482,30 @@ export default function SessionSummaryPage() {
 
         {workoutContext && (
           <section className="session-summary__plan-context" aria-label="Workout plan set">
-            <div>
-              <span>{workoutContext.planName}</span>
-              <strong>Week {workoutContext.week} · {workoutContext.workoutLabel || workoutContext.workoutDay}</strong>
+            <div className="session-summary__plan-set">
+              <strong>{workoutContext.planName}</strong>
+              <span>Week {workoutContext.week} · {workoutContext.workoutLabel || workoutContext.workoutDay}</span>
+              <span>{exerciseName} · Set {workoutContext.currentSet} of {workoutContext.totalSets} · Round {workoutContext.currentRound}</span>
             </div>
-            <div>
-              <strong>{exerciseName} · Set {workoutContext.currentSet} of {workoutContext.totalSets} · Round {workoutContext.currentRound}</strong>
-            </div>
+            {(workoutOutcome?.complete || nextExercise) && (
+              <div className="session-summary__plan-actions">
+                {workoutActionDetail && <span id={workoutActionDetailId}>{workoutActionDetail}</span>}
+                <button className="session-summary__next-button" type="button" aria-describedby={workoutActionDetail ? workoutActionDetailId : undefined} disabled={finishingWorkout} onClick={continueWorkout}>
+                  {finishingWorkout ? 'Finishing Workout…' : workoutOutcome.complete ? 'Finish Workout' : `${nextAction}: ${nextExercise.name}`}
+                  <i className={`fa-solid ${workoutOutcome.complete ? 'fa-flag-checkered' : 'fa-arrow-right'}`} aria-hidden="true" />
+                </button>
+                {workoutActionError && <p className="session-summary__workout-error" role="alert">{workoutActionError}</p>}
+              </div>
+            )}
           </section>
         )}
+
+        <SessionCoaching
+          className="session-feedback"
+          session={sessionResult}
+          {...coaching}
+          syncStatus={currentSave?.status === 'saved' ? coaching.syncStatus : null}
+        />
 
         <section className="session-summary__top">
           <section className="session-summary-card session-overview">
@@ -467,6 +513,7 @@ export default function SessionSummaryPage() {
             <div className="session-overview__metrics">
               {metrics.map((metric) => <SummaryMetric key={metric.label} {...metric} />)}
             </div>
+            {trackingInterrupted && <p id={trackingNoteId} className="session-overview__tracking-note">{TRACKING_ACCURACY_NOTE}</p>}
           </section>
         </section>
 
@@ -475,38 +522,37 @@ export default function SessionSummaryPage() {
             <h2>Set Breakdown</h2>
             {sessionResult.setResults.length > 0 ? (
               <div className="session-breakdown__scroll">
-                <table className="set-breakdown-table" aria-label="Set breakdown">
+                <table className="set-breakdown-table" aria-label="Set breakdown" aria-describedby={trackingInterrupted ? trackingNoteId : undefined}>
                   <thead>
                     <tr>
                       <th scope="col">Set</th>
-                      <th scope="col" className="set-breakdown-table__value">{isTimeBased ? 'Hold Time (Goal)' : 'Reps (Goal)'}</th>
-                      {!isTimeBased && <th scope="col" className="set-breakdown-table__value">Invalid</th>}
+                      <th scope="col" className="set-breakdown-table__value">{isTimeBased ? 'Hold Time (Goal)' : 'Counted Reps / Goal'}</th>
+                      {!isTimeBased && <th scope="col" className="set-breakdown-table__value">{trackingInterrupted ? 'Attempts not counted' : 'Invalid'}</th>}
                       <th scope="col" className="set-breakdown-table__value">Accuracy</th>
-                      <th scope="col">Result</th>
+                      {!trackingInterrupted && <th scope="col">Result</th>}
                     </tr>
                   </thead>
                   <tbody>
                     {sessionResult.setResults.map((set, index) => {
-                      const attempts = (set.goodReps || 0) + (set.badReps || 0);
-                      const setAccuracy = Number.isFinite(Number(set.accuracy))
-                        ? Math.round(Number(set.accuracy))
-                        : attempts > 0
-                          ? Math.round(((set.goodReps || 0) / attempts) * 100)
-                          : sessionResult.accuracy;
-                      const setResult = resultLabel(setAccuracy);
+                      const setAccuracy = evaluated ? recordedSetAccuracy(set, isTimeBased) : null;
+                      const setResult = setAccuracy !== null && !trackingInterrupted ? resultLabel(setAccuracy) : null;
+                      const measuredHold = isTimeBased ? recordedSetHoldTime(set) : null;
+                      const holdMissing = isTimeBased && measuredHold === null;
                       const achieved = isTimeBased
-                        ? formatTime(set.holdTime ?? set.duration)
+                        ? holdMissing ? 'Hold time not recorded' : formatTime(Math.round(measuredHold))
                         : isPerLeg
                           ? `${set.perLegReps?.left ?? sessionResult.analysis?.perLegCounts?.left ?? 0} left / ${set.perLegReps?.right ?? sessionResult.analysis?.perLegCounts?.right ?? 0} right`
-                          : (set.completedReps ?? set.goodReps ?? 0);
-                      const goal = isTimeBased ? holdGoal : sessionResult.config?.repsPerSet;
+                          : (recordedRepCount(set.goodReps) ?? recordedRepCount(set.completedReps) ?? '—');
+                      const goal = isTimeBased ? holdGoal : repsPerSet;
                       return (
                         <tr key={set.setNum || index}>
                           <td className="set-breakdown-table__set">{workoutContext ? workoutContext.currentSet : set.setNum || index + 1}</td>
-                          <td className="set-breakdown-table__value">{achieved}{goal ? isPerLeg ? ` (Goal: ${goal} each)` : ` / ${isTimeBased ? formatTime(goal) : goal}` : ''}</td>
-                          {!isTimeBased && <td className="set-breakdown-table__value">{set.badReps || 0}</td>}
-                          <td className={`set-breakdown-table__value session-breakdown__accuracy session-breakdown__accuracy--${setResult.tone}`}>{setAccuracy}%</td>
-                          <td><span className={`set-breakdown-table__result session-breakdown__result session-breakdown__result--${setResult.tone}`}>{setResult.label}</span></td>
+                          <td className="set-breakdown-table__value">{achieved}{goal && !holdMissing ? isPerLeg ? ` (Goal: ${goal} each)` : ` / ${isTimeBased ? formatTime(goal) : goal}` : ''}</td>
+                          {!isTimeBased && <td className="set-breakdown-table__value">{recordedRepCount(set.badReps) ?? 'Not recorded'}</td>}
+                          <td className={`set-breakdown-table__value${setResult ? ` session-breakdown__accuracy session-breakdown__accuracy--${setResult.tone}` : ''}`}>
+                            {setAccuracy === null ? (evaluated ? 'Not recorded' : '—') : `${setAccuracy}%`}
+                          </td>
+                          {!trackingInterrupted && <td>{setResult ? <span className={`set-breakdown-table__result session-breakdown__result session-breakdown__result--${setResult.tone}`}>{setResult.label}</span> : evaluated ? '—' : 'Not evaluated'}</td>}
                         </tr>
                       );
                     })}
@@ -519,65 +565,25 @@ export default function SessionSummaryPage() {
           </section>
         </div>
 
-        <div className="session-summary__lower-grid">
-          <section className="session-summary-card session-feedback">
-            <h2><i className="fa-solid fa-message" aria-hidden="true" />Form Feedback</h2>
-            <div className="session-feedback__panel">
-              <span className="session-feedback__robot" aria-hidden="true"><i className="fa-solid fa-clipboard-check" /></span>
-              <div className="session-feedback__body">
-                {feedbackLoading ? (
-                  <div className="session-feedback__loading">
-                    <span />
-                    <p>Generating your form feedback...</p>
-                  </div>
-                ) : sessionFeedback ? (
-                  <p className="session-feedback__paragraph">{sessionFeedback.feedbackParagraph}</p>
-                ) : (
-                  <div className="session-feedback__unavailable">
-                    <i className="fa-solid fa-circle-info" aria-hidden="true" />
-                    <p>{feedbackError || 'Your session was completed successfully. AI generated form feedback is currently unavailable.'}</p>
-                  </div>
-                )}
-
-                {sessionResult.formIssues.length ? sessionResult.formIssues.map((issue) => (
-                  <div className="session-feedback__issue" key={issue.issueId}>
-                    <strong>{issue.label}</strong>
-                    <p>{sessionFeedback?.issueFeedback?.find((item) => item.issueId === issue.issueId)?.advice || issue.advice}</p>
-                    <p><span>{issue.count} {issue.count === 1 ? 'occurrence' : 'occurrences'}</span></p>
-                  </div>
-                )) : (
-                  <div className="session-feedback__issue">
-                    <p>Great form! No significant form issues were detected during this session.</p>
-                  </div>
-                )}
-              </div>
-            </div>
-          </section>
-
+        {evaluated && (
           <ProgressComparisonCard
-            comparison={currentSave?.comparison || incomingComparison}
+            comparison={currentSave?.status === 'saved' ? currentSave.comparison : incomingComparison}
             loading={!currentSave && !incomingComparison}
+            exerciseId={exerciseId}
             exerciseName={exerciseName}
+            trackingInterrupted={trackingInterrupted}
           />
-        </div>
+        )}
 
         {workoutContext && workoutOutcome && (
           <section className="session-summary-card session-summary__workout-progress">
-            <div className="session-summary__workout-progress-heading">
-              <div><span>Workout Progress</span><h2>{workoutOutcome.complete ? 'All sets completed' : `Up next: ${nextContext?.currentExercise ? workoutOutcome.session.exercises[nextContext.currentExerciseIndex].name : exerciseName}`}</h2></div>
-              {!workoutOutcome.complete && nextContext && <strong>{nextContext.target.metricType === 'time' ? `${nextContext.target.duration} sec` : `${nextContext.target.reps} reps${nextContext.target.perLeg ? ' each leg' : ''}`}</strong>}
-            </div>
+            <h2>Workout Progress</h2>
             <div className="session-summary__workout-exercises">
               {planProgress.map((item) => <div key={item.exerciseId} className={item.completedSets === item.setsRequired ? 'is-complete' : ''}>
                 <i className={`fa-solid ${item.completedSets === item.setsRequired ? 'fa-circle-check' : 'fa-circle'}`} aria-hidden="true" />
                 <span>{item.name}</span><strong>{item.completedSets}/{item.setsRequired}</strong>
               </div>)}
             </div>
-            {workoutActionError && <p className="session-summary__workout-error" role="alert">{workoutActionError}</p>}
-            <button className="session-summary__next-button" type="button" disabled={finishingWorkout} onClick={continueWorkout}>
-              {finishingWorkout ? 'Finishing Workout…' : workoutOutcome.complete ? 'Finish Workout' : `${completed ? 'Next Exercise' : 'Resume Set'}: ${workoutOutcome.session.exercises[nextContext.currentExerciseIndex].name}`}
-              <i className={`fa-solid ${workoutOutcome.complete ? 'fa-flag-checkered' : 'fa-arrow-right'}`} aria-hidden="true" />
-            </button>
           </section>
         )}
 

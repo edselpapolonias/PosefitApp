@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Navbar from '../../components/Navbar';
+import useRequestRetry from '../../hooks/useRequestRetry';
 import { getPlanHistory } from '../../services/historyService';
 import {
   hydrateWorkoutDaySession,
@@ -122,12 +123,15 @@ function averageAccuracy(results) {
   return values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null;
 }
 
-function ExerciseProgress({ exercise, dayCompleted, plan }) {
+function ExerciseProgress({ exercise, dayCompleted, plan, scheduledDate }) {
   const completed = Number(exercise.completedSets) || 0;
   const required = Number(exercise.setsRequired) || 0;
   const exerciseCompleted = required > 0 && completed >= required;
   const accuracy = averageAccuracy(exercise.results);
-  const summaryId = exercise.results?.[exercise.results.length - 1]?.sessionResultId;
+  const lastResult = exercise.results?.at(-1);
+  const summaryDate = dateValue(lastResult?.completedAt)
+    ? ` from ${formatDate(lastResult.completedAt)}`
+    : dateValue(scheduledDate) ? ` for the ${formatDate(scheduledDate)} workout` : '';
   return (
     <div className={`plan-history-exercise${exerciseCompleted ? ' is-complete' : ''}`}>
       <span className="plan-history-exercise__icon"><img src={exerciseIcons[exercise.exerciseId]} alt="" /></span>
@@ -137,10 +141,11 @@ function ExerciseProgress({ exercise, dayCompleted, plan }) {
       </div>
       {dayCompleted && accuracy !== null && <strong className="plan-history-exercise__accuracy">{accuracy}%</strong>}
       {exerciseCompleted && <span className="plan-history-exercise__complete"><i className="fa-solid fa-circle-check" aria-hidden="true" /> Completed</span>}
-      {dayCompleted && summaryId && (
+      {dayCompleted && lastResult?.sessionResultId && (
         <Link
           className="plan-history-exercise__summary"
-          to={`/history/session/${encodeURIComponent(summaryId)}`}
+          aria-label={`View Summary for ${exercise.name}${summaryDate}`}
+          to={`/history/session/${encodeURIComponent(lastResult.sessionResultId)}`}
           state={{
             history: { tab: 'plans' },
             backTo: `/history/plan/${plan.instanceId}`,
@@ -172,7 +177,7 @@ function WorkoutDayCard({ workout, plan, onStart }) {
       </header>
       <div className="plan-history-day__exercises">
         {exercises.map((exercise) => (
-          <ExerciseProgress key={exercise.exerciseId} exercise={exercise} dayCompleted={dayCompleted} plan={plan} />
+          <ExerciseProgress key={exercise.exerciseId} exercise={exercise} dayCompleted={dayCompleted} plan={plan} scheduledDate={workout.date} />
         ))}
       </div>
       {(workout.status === 'in-progress' || dayCompleted) && (
@@ -193,24 +198,46 @@ function WorkoutDayCard({ workout, plan, onStart }) {
 export default function PlanHistoryPage() {
   const { planInstanceId } = useParams();
   const navigate = useNavigate();
-  const [plan, setPlan] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [request, setRequest] = useState(null);
+  const mainRef = useRef(null);
+  const headingRef = useRef(null);
+  const { attempt, status, retry, finishRetry, resetRetry, buttonRef } = useRequestRetry(mainRef);
+  const current = request?.planInstanceId === planInstanceId ? request : null;
+  const loading = current?.attempt !== attempt;
+  const retrying = loading && Boolean(current) && status === 'retrying';
+  const plan = loading ? null : current?.plan;
+
+  useEffect(() => {
+    resetRetry();
+  }, [planInstanceId, resetRetry]);
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
-    setError('');
     getPlanHistory(planInstanceId, controller.signal)
-      .then((result) => setPlan(result))
-      .catch((failure) => {
-        if (failure.code !== 'ERR_CANCELED') setError('We could not load this Workout Plan history.');
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        finishRetry(Boolean(result));
+        setRequest({ planInstanceId, attempt, plan: result, missing: !result });
       })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+      .catch((failure) => {
+        if (controller.signal.aborted || failure.code === 'ERR_CANCELED') return;
+        const responseStatus = failure.response?.status;
+        finishRetry(false);
+        setRequest({
+          planInstanceId,
+          attempt,
+          missing: responseStatus === 404,
+          canRetry: responseStatus == null || responseStatus === 408 || responseStatus === 429 || responseStatus >= 500,
+        });
       });
     return () => controller.abort();
-  }, [planInstanceId]);
+  }, [planInstanceId, attempt, finishRetry]);
+
+  useLayoutEffect(() => {
+    if (plan && status === 'recovered' && document.activeElement === mainRef.current) {
+      headingRef.current?.focus();
+    }
+  }, [plan, status]);
 
   const weeks = useMemo(() => plan ? buildWeeks(plan) : [], [plan]);
 
@@ -227,48 +254,63 @@ export default function PlanHistoryPage() {
     );
   };
 
-  if (loading || error || !plan) {
-    return (
-      <div className="history-page plan-history-page">
-        <Navbar activeItem="History" />
-        <main className="plan-history-state">
-          {loading ? <><span className="history-session-spinner" /><h1>Loading plan historyâ€¦</h1></> : <><i className="fa-solid fa-file-circle-xmark" /><h1>Plan history unavailable</h1><p>{error}</p></>}
-          {!loading && <Link to="/history" state={{ history: { tab: 'plans' } }}>Back to By Plan</Link>}
-        </main>
-      </div>
-    );
-  }
-
-  const completed = plan.status === 'completed';
+  const completed = plan?.status === 'completed';
   return (
     <div className="history-page plan-history-page">
       <Navbar activeItem="History" />
-      <main className="plan-history-main">
-        <Link className="plan-history-back" to="/history" state={{ history: { tab: 'plans' } }}>
-          <i className="fa-solid fa-arrow-left" aria-hidden="true" /> Back to By Plan
-        </Link>
+      <p className="sr-only" role="status">
+        {retrying ? 'Reloading plan history.' : plan && status === 'recovered' ? 'Plan history updated.' : ''}
+      </p>
+      <main ref={mainRef} tabIndex={-1} className={plan ? 'plan-history-main' : 'plan-history-state'}>
+        {!plan ? (
+          <>
+            {loading ? <span className="history-session-spinner" aria-hidden="true" /> : <i className="fa-solid fa-file-circle-xmark" aria-hidden="true" />}
+            <h1>{loading ? 'Loading plan history…' : 'Plan history unavailable'}</h1>
+            {!loading && (
+              <p role="alert">
+                {current?.missing ? 'This workout plan could not be found.' : 'We couldn’t load this workout plan’s history.'}
+              </p>
+            )}
+            {(!loading || retrying) && (
+              <div className="plan-history-state__actions">
+                {current?.canRetry && (
+                  <button ref={buttonRef} type="button" aria-disabled={retrying} onClick={retry}>
+                    {retrying ? 'Retrying…' : 'Retry'}
+                  </button>
+                )}
+                <Link to="/history" state={{ history: { tab: 'plans' } }}>Back to By Plan</Link>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <Link className="plan-history-back" to="/history" state={{ history: { tab: 'plans' } }}>
+              <i className="fa-solid fa-arrow-left" aria-hidden="true" /> Back to By Plan
+            </Link>
 
-        <header className="plan-history-header">
-          <div className="plan-history-header__title">
-            <span>Workout Plan History</span>
-            <div><h1>{plan.name}</h1><strong className={`history-plan-status history-plan-status--${plan.status}`}>{completed ? 'COMPLETED' : plan.status === 'ended' ? 'ENDED' : 'IN PROGRESS'}</strong></div>
-            <p>Started {formatDate(plan.startDate)}{completed ? ` · Completed ${formatDate(plan.completedAt)}` : ''}</p>
-          </div>
-          <section className="plan-history-header__progress" aria-label="Plan progress">
-            <div><span>{completed ? `${plan.durationWeeks} Weeks` : `Week ${plan.activeWeek} of ${plan.durationWeeks}`}</span><strong>{plan.percentage}% Complete</strong></div>
-            <progress value={plan.completedWorkouts} max={plan.totalWorkouts} />
-            <p>{plan.completedWorkouts} / {plan.totalWorkouts} Workouts Completed</p>
-          </section>
-        </header>
+            <header className="plan-history-header">
+              <div className="plan-history-header__title">
+                <span>Workout Plan History</span>
+                <div><h1 ref={headingRef} tabIndex={-1}>{plan.name}</h1><strong className={`history-plan-status history-plan-status--${plan.status}`}>{completed ? 'COMPLETED' : plan.status === 'ended' ? 'ENDED' : 'IN PROGRESS'}</strong></div>
+                <p>Started {formatDate(plan.startDate)}{completed ? ` · Completed ${formatDate(plan.completedAt)}` : ''}</p>
+              </div>
+              <section className="plan-history-header__progress" aria-label="Plan progress">
+                <div><span>{completed ? `${plan.durationWeeks} Weeks` : `Week ${plan.activeWeek} of ${plan.durationWeeks}`}</span><strong>{plan.percentage}% Complete</strong></div>
+                <progress value={plan.completedWorkouts} max={plan.totalWorkouts} />
+                <p>{plan.completedWorkouts} / {plan.totalWorkouts} Workouts Completed</p>
+              </section>
+            </header>
 
-        <div className="plan-history-weeks">
-          {weeks.map((week) => (
-            <section className="plan-history-week" key={week.week}>
-              <header><span>WEEK {week.week}</span><i /></header>
-              <div>{week.workouts.map((workout) => <WorkoutDayCard key={workout.id} workout={workout} plan={plan} onStart={beginWorkout} />)}</div>
-            </section>
-          ))}
-        </div>
+            <div className="plan-history-weeks">
+              {weeks.map((week) => (
+                <section className="plan-history-week" key={week.week}>
+                  <header><span>WEEK {week.week}</span><i /></header>
+                  <div>{week.workouts.map((workout) => <WorkoutDayCard key={workout.id} workout={workout} plan={plan} onStart={beginWorkout} />)}</div>
+                </section>
+              ))}
+            </div>
+          </>
+        )}
       </main>
     </div>
   );

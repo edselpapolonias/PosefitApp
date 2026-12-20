@@ -144,7 +144,7 @@ test('renders real all-time metrics, the workout table, and the available histor
   ]);
   expect(screen.getByRole('button', { name: 'By Plan' })).toBeEnabled();
   expect(screen.getByRole('button', { name: 'By Exercise' })).toBeEnabled();
-  expect(screen.getByRole('link', { name: 'View Summary' })).toHaveAttribute('href', '/history/session/squat-1');
+  expect(screen.getByRole('link', { name: /^View Summary for Squat from .* at / })).toHaveAttribute('href', '/history/session/squat-1');
   expect(screen.getByText('Recent Achievements')).toBeInTheDocument();
   expect(within(stats).getByRole('heading', { name: 'Longest Login Streak' })).toBeInTheDocument();
   expect(screen.getByText('Longest Workout')).toBeInTheDocument();
@@ -234,7 +234,7 @@ test('clears an empty All Workouts search, keeps the sort, and returns focus', a
     sessions: { ...historyData.sessions, page, items: search ? [] : historyData.sessions.items },
   }));
   renderHistory();
-  await screen.findByRole('link', { name: 'View Summary' });
+  await screen.findByRole('link', { name: /View Summary for Squat/ });
   const search = screen.getByRole('textbox', { name: 'Search workouts' });
   fireEvent.change(screen.getByRole('combobox', { name: 'Sort workout history' }), { target: { value: 'oldest' } });
   fireEvent.change(search, { target: { value: 'banana' } });
@@ -242,7 +242,7 @@ test('clears an empty All Workouts search, keeps the sort, and returns focus', a
 
   expect(search).toHaveValue('');
   expect(search).toHaveFocus();
-  expect(await screen.findByRole('link', { name: 'View Summary' })).toBeInTheDocument();
+  expect(await screen.findByRole('link', { name: /View Summary for Squat/ })).toBeInTheDocument();
   expect(getHistory).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, search: '', sort: 'oldest' }));
 });
 
@@ -328,7 +328,7 @@ test('renders one exercise lifetime summary and links exact sessions to the exis
   expect(within(table).getAllByRole('columnheader').map((heading) => heading.textContent)).toEqual([
     'Date & Time', 'Sets × Target', 'Duration', 'Form Accuracy', 'Result', 'Action',
   ]);
-  expect(screen.getByRole('link', { name: 'View' })).toHaveAttribute('href', '/history/session/squat-detail-1');
+  expect(screen.getByRole('link', { name: /^View Summary for Squat from .* at / })).toHaveAttribute('href', '/history/session/squat-detail-1');
   expect(screen.queryByRole('link', { name: 'Back to By Exercise' })).not.toBeInTheDocument();
 });
 

@@ -31,15 +31,30 @@ export default function StartPlanDialog({
   workoutDays = BEGINNER_WORKOUT_DAYS,
 }) {
   const ref = useRef(null);
-  const [selected, setSelected] = useState(earliestMonday);
-  const [dateError, setDateError] = useState('');
+  const [selectedDate, setSelectedDate] = useState(() => localDateKey(earliestMonday()));
+  const [startDateExpired, setStartDateExpired] = useState(false);
   const minimum = earliestMonday();
+  const minimumDate = localDateKey(minimum);
+  const selected = new Date(`${selectedDate}T12:00:00`);
+  const validDate = selected.getDay() === 1 && selectedDate >= minimumDate && !startDateExpired;
+  const dateError = selectedDate && !validDate ? 'Choose a Monday on or after the earliest start date.' : '';
+  const changeDate = (value) => {
+    setSelectedDate(value);
+    setStartDateExpired(false);
+  };
   const confirm = () => {
-    if (selected.getDay() !== 1 || localDateKey(selected) < localDateKey(earliestMonday())) { setDateError('Please choose today or a future Monday.'); return; }
-    setDateError(''); onConfirm(localDateKey(selected));
+    if (busy || !validDate) return;
+    if (selectedDate < localDateKey(earliestMonday())) {
+      setStartDateExpired(true);
+      return;
+    }
+    onConfirm(selectedDate);
   };
   const titleId = useId();
   const descriptionId = useId();
+  const dateId = useId();
+  const dateHintId = useId();
+  const dateErrorId = useId();
   useEffect(() => {
     const dialog = ref.current;
     const trigger = document.activeElement;
@@ -64,21 +79,34 @@ export default function StartPlanDialog({
       <p className="start-plan-dialog__facts">3 Days/Week <span>•</span> 4 Weeks <span>•</span> 12 Workouts</p>
       <section className="start-plan-dialog__dates" aria-labelledby="plan-date-title">
         <h3 id="plan-date-title">Choose Your Start Date</h3>
-        <p>Choose the Monday that starts your plan week. Workouts are scheduled every {listDays(workoutDays)}.</p>
+        <p id={dateHintId}>Choose a Monday on or after {minimum.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}. Workouts are scheduled every {listDays(workoutDays)}.</p>
+        <label className="start-plan-dialog__date-label" htmlFor={dateId}>Start date</label>
         <div className="start-plan-dialog__selector">
-          <button aria-label="Earlier Monday" disabled={busy || localDateKey(selected) <= localDateKey(minimum)} onClick={() => setSelected(addDays(selected, -7))}>&lsaquo;</button>
-          <time dateTime={localDateKey(selected)} aria-live="polite">{selected.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</time>
-          <button aria-label="Later Monday" disabled={busy} onClick={() => setSelected(addDays(selected, 7))}>&rsaquo;</button>
+          <button type="button" aria-label="Earlier Monday" disabled={busy || !validDate || selectedDate <= minimumDate} onClick={() => changeDate(localDateKey(addDays(selected, -7)))}>&lsaquo;</button>
+          <input
+            id={dateId}
+            type="date"
+            min={minimumDate}
+            step="7"
+            value={selectedDate}
+            disabled={busy}
+            aria-invalid={Boolean(dateError)}
+            aria-describedby={dateError ? `${dateHintId} ${dateErrorId}` : dateHintId}
+            onChange={(event) => changeDate(event.target.value)}
+          />
+          <button type="button" aria-label="Later Monday" disabled={busy || !validDate} onClick={() => changeDate(localDateKey(addDays(selected, 7)))}>&rsaquo;</button>
         </div>
+        {dateError && <p id={dateErrorId} role="alert" className="start-plan-dialog__error">{dateError}</p>}
         <p>Your first week</p>
-        <div className="start-plan-dialog__preview" aria-live="polite">{workoutDays.map(({ label, offset }) => {
-          const date = addDays(selected, offset);
-          return <div key={label}><strong>{label}</strong><time dateTime={localDateKey(date)}>{date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</time></div>;
-        })}</div>
-        {dateError && <p role="alert" className="start-plan-dialog__error">{dateError}</p>}
+        <div aria-live="polite" aria-atomic="true">
+          {validDate ? <div className="start-plan-dialog__preview">{workoutDays.map(({ label, offset }) => {
+            const date = addDays(selected, offset);
+            return <div key={label}><strong>{label}</strong><time dateTime={localDateKey(date)}>{date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</time></div>;
+          })}</div> : <p>Choose a valid start date to see your first week.</p>}
+        </div>
       </section>
       {error && <p className="start-plan-dialog__error" role="alert">{error}</p>}
-      <div className="start-plan-dialog__buttons"><button disabled={busy} onClick={cancel}>Cancel</button><button disabled={busy} onClick={confirm}>{busy ? 'Starting Plan...' : 'Start Plan'}</button></div>
+      <div className="start-plan-dialog__buttons"><button disabled={busy} onClick={cancel}>Cancel</button><button disabled={busy || !validDate} onClick={confirm}>{busy ? 'Starting Plan...' : 'Start Plan'}</button></div>
     </div>
   </dialog>, document.body);
 }

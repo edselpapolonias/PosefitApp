@@ -106,8 +106,8 @@
 }
 
 .user-profile__identity-copy > span {
-  color: #ff5a0a;
-  font-size: 8.5px;
+  color: var(--posefit-action);
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: .07em;
   text-transform: uppercase;
@@ -125,11 +125,9 @@
 
 .user-profile__identity-copy p {
   margin: 0;
-  overflow: hidden;
-  color: #7b8493;
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  color: var(--posefit-secondary-text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 .user-profile__indicators {
@@ -153,8 +151,8 @@
 
 .user-profile__indicators span {
   margin-bottom: 6px;
-  color: #8a93a1;
-  font-size: 8px;
+  color: var(--posefit-secondary-text);
+  font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: .04em;
@@ -165,7 +163,7 @@
   align-items: center;
   gap: 7px;
   color: #465164;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 650;
 }
 
@@ -589,8 +587,9 @@
   margin-top: 12px;
 }
 
-.user-profile__form > .user-profile__status {
+.user-profile__form-footer > .user-profile__status {
   margin: 0 24px 18px;
+  font-size: 13px;
 }
 
 .user-profile__form-actions {
@@ -641,6 +640,31 @@
 .user-profile__form-actions button:disabled {
   opacity: .6;
   cursor: default;
+}
+
+@media (min-width: 901px) {
+  .user-profile__form { overflow: visible; }
+
+  .user-profile__form-header { border-radius: 9px 9px 0 0; }
+
+  .user-profile__form-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    background: #fbfcfd;
+    border-top: 1px solid #e8ebef;
+    border-radius: 0 0 9px 9px;
+    box-shadow: 0 -4px 14px rgba(29, 43, 61, 0.07);
+  }
+
+  .user-profile__form-footer > .user-profile__status { margin: 12px 24px 0; }
+
+  .user-profile__form-actions {
+    background: transparent;
+    border-top: 0;
+  }
+
+  .user-profile__form-fields :is(input, button) { scroll-margin-block-end: 90px; }
 }
 
 @media (max-width: 900px) {

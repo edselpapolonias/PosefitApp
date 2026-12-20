@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import Navbar from './Navbar';
 import WorkoutConfigRow from './WorkoutConfigRow';
 import ExerciseDemoModal from './ExerciseDemoModal';
+import { exerciseDemonstrations } from '../exercises/demonstrationVideos';
 import ExerciseConsideration from '../features/fitnessProfile/ExerciseConsideration';
 
 function ExerciseFact({ icon, title, children }) {
@@ -76,7 +77,7 @@ function OverviewTab({ exercise, onWatchDemo }) {
           <img src={exercise.photo} alt={exercise.photoAlt} />
         </div>
         <div className="squat-about">
-          <h2>About this Exercise</h2>
+          <h2 id={`${exercise.id}-overview-heading`}>About this Exercise</h2>
           <p>{exercise.about}</p>
           {onWatchDemo && <ExerciseDemoButton onClick={onWatchDemo} />}
         </div>
@@ -114,7 +115,7 @@ function MusclesTab({ exercise }) {
   return (
     <div className="squat-tab-panel squat-tab-panel--muscles" role="tabpanel" id={`${exercise.id}-muscles-panel`} aria-labelledby={`${exercise.id}-muscles-tab`} tabIndex={0}>
       <header className="squat-muscles-intro">
-        <h2>Muscles Worked</h2>
+        <h2 id={`${exercise.id}-muscles-heading`}>Muscles Worked</h2>
         <p>{exercise.musclesIntro}</p>
       </header>
 
@@ -164,6 +165,7 @@ export default function ExerciseConfigurationPage({ exercise }) {
   const [activeTab, setActiveTab] = useState('overview');
   const [showDemo, setShowDemo] = useState(false);
   const [selectedPreset, setSelectedPreset] = useState(exercise.presets[0].id);
+  const [customConfig, setCustomConfig] = useState(null);
   const settingsHeading = useRef(null);
   const settingsHeadingId = `${exercise.id}-workout-settings`;
   const [config, setConfig] = useState({
@@ -172,18 +174,26 @@ export default function ExerciseConfigurationPage({ exercise }) {
     rest: exercise.presets[0].rest,
   });
   const controlsLocked = selectedPreset !== 'custom';
-  const demoInSetup = exercise.id === 'squat';
+  const isSquat = exercise.id === 'squat';
   const openDemo = () => setShowDemo(true);
 
   useLayoutEffect(() => {
     if (!controlsLocked) settingsHeading.current?.focus({ preventScroll: true });
   }, [controlsLocked]);
 
+  const selectCustom = () => {
+    setSelectedPreset('custom');
+    if (customConfig) setConfig(customConfig);
+  };
+
   const selectPreset = (preset) => {
-    setSelectedPreset(preset.id);
-    if (preset.id !== 'custom') {
-      setConfig({ sets: preset.sets, [metric.key]: preset[metric.key], rest: preset.rest });
+    if (preset.id === 'custom') {
+      selectCustom();
+      return;
     }
+    if (isSquat && !controlsLocked) setCustomConfig(config);
+    setSelectedPreset(preset.id);
+    setConfig({ sets: preset.sets, [metric.key]: preset[metric.key], rest: preset.rest });
   };
 
   const updateConfig = (key) => (value) => {
@@ -227,8 +237,8 @@ export default function ExerciseConfigurationPage({ exercise }) {
               <p>{exercise.description}</p>
             </section>
 
-            <section className={`squat-redesign__workout${demoInSetup ? ' squat-redesign__workout--with-demo' : ''}`} aria-labelledby={`${exercise.id}-set-workout-title`}>
-              {demoInSetup ? (
+            <section className={`squat-redesign__workout${isSquat ? ' squat-redesign__workout--with-demo' : ''}`} aria-labelledby={`${exercise.id}-set-workout-title`}>
+              {isSquat ? (
                 <header className="squat-redesign__workout-header">
                   <h2 id={`${exercise.id}-set-workout-title`}>Set Your Workout</h2>
                   <ExerciseDemoButton onClick={openDemo} />
@@ -251,9 +261,9 @@ export default function ExerciseConfigurationPage({ exercise }) {
                   <div className="squat-config__heading">
                     <h3 id={settingsHeadingId} ref={settingsHeading} tabIndex={-1}>{controlsLocked ? 'Preset settings' : 'Custom settings'}</h3>
                     {controlsLocked && (
-                      <button type="button" onClick={() => setSelectedPreset('custom')}>
+                      <button type="button" onClick={selectCustom}>
                         <i className="fa-solid fa-sliders" aria-hidden="true" />
-                        Customize
+                        {customConfig ? 'Restore Custom' : 'Customize'}
                       </button>
                     )}
                   </div>
@@ -276,13 +286,13 @@ export default function ExerciseConfigurationPage({ exercise }) {
             <div className="squat-redesign__facts">
               {exercise.facts.map((fact) => <ExerciseFact key={fact.title} icon={fact.icon} title={fact.title}>{fact.text}</ExerciseFact>)}
             </div>
-            <aside className="squat-tip squat-redesign__tip">
+            <aside className="squat-tip squat-redesign__tip" aria-labelledby={`${exercise.id}-tip-heading`}>
               <span className="squat-redesign__tip-icon" aria-hidden="true"><i className="fa-regular fa-lightbulb" /></span>
-              <span><strong>Tip</strong><small>{exercise.tip}</small></span>
+              <span><strong id={`${exercise.id}-tip-heading`}>Tip</strong><small>{exercise.tip}</small></span>
             </aside>
           </div>
 
-          <aside className="squat-redesign__right">
+          <aside className="squat-redesign__right" aria-labelledby={`${exercise.id}-${activeTab}-heading`}>
             <section className="squat-redesign__tabs-card">
               <div className="squat-tabs" role="tablist" aria-label={`${exercise.name} information`} onKeyDown={handleTabKeyDown}>
                 {['overview', 'muscles'].map((tab) => (
@@ -301,13 +311,13 @@ export default function ExerciseConfigurationPage({ exercise }) {
                   </button>
                 ))}
               </div>
-              {activeTab === 'overview' ? <OverviewTab exercise={exercise} onWatchDemo={demoInSetup ? undefined : openDemo} /> : <MusclesTab exercise={exercise} />}
+              {activeTab === 'overview' ? <OverviewTab exercise={exercise} onWatchDemo={isSquat ? undefined : openDemo} /> : <MusclesTab exercise={exercise} />}
             </section>
 
           </aside>
         </div>
       </main>
-      {showDemo && <ExerciseDemoModal key={exercise.id} exerciseName={exercise.name} videoSrc={exercise.demoVideo} onClose={() => setShowDemo(false)} />}
+      {showDemo && <ExerciseDemoModal key={exercise.id} exerciseName={exercise.name} {...exerciseDemonstrations.get(exercise.id)} onClose={() => setShowDemo(false)} />}
     </div>
   );
 }

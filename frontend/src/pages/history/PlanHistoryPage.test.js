@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import PlanHistoryPage from './PlanHistoryPage';
 import { getPlanHistory } from '../../services/historyService';
@@ -92,4 +92,42 @@ test('renders persisted partial set progress and continues at the exact next cir
       }),
     }),
   ));
+});
+
+test('retries the same plan after a temporary failure and keeps focus through recovery', async () => {
+  let rejectRetry;
+  let finishRetry;
+  getPlanHistory.mockRejectedValueOnce({ response: { status: 503 } })
+    .mockImplementationOnce(() => new Promise((resolve, reject) => { rejectRetry = reject; }))
+    .mockImplementationOnce(() => new Promise((resolve) => { finishRetry = resolve; }));
+  render(<PlanHistoryPage />);
+
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  retry.focus();
+  fireEvent.click(retry);
+  expect(screen.getByRole('button', { name: 'Retrying…' })).toBe(retry);
+  expect(retry).toHaveFocus();
+  expect(retry).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(retry);
+  expect(getPlanHistory).toHaveBeenCalledTimes(2);
+
+  await act(async () => rejectRetry({ response: { status: 503 } }));
+  expect(screen.getByRole('button', { name: 'Retry' })).toBe(retry);
+  expect(retry).toHaveFocus();
+  fireEvent.click(retry);
+  await act(async () => finishRetry(partialPlan));
+
+  expect(screen.getByRole('heading', { name: 'Beginner Full Body' })).toHaveFocus();
+  expect(screen.getByRole('status')).toHaveTextContent('Plan history updated.');
+  expect(getPlanHistory).toHaveBeenLastCalledWith('41', expect.any(AbortSignal));
+  expect(mockNavigate).not.toHaveBeenCalled();
+});
+
+test('gives users a way back when the plan does not exist', async () => {
+  getPlanHistory.mockRejectedValueOnce({ response: { status: 404 } });
+  render(<PlanHistoryPage />);
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('This workout plan could not be found.');
+  expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Back to By Plan' })).toHaveAttribute('href', '/history');
 });

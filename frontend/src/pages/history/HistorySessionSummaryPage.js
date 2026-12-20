@@ -1,7 +1,12 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import Navbar from '../../components/Navbar';
+import SessionCoaching from '../../components/SessionCoaching';
+import useSessionCoaching from '../../hooks/useSessionCoaching';
+import { hasTrackingInterruptions, TRACKING_ACCURACY_NOTE } from '../../services/formIssues';
 import { getHistorySession } from '../../services/historyService';
+import { hasEvaluatedMovement, recordedHoldTime, recordedRepCount, recordedRepTotals, recordedSetAccuracy, recordedSetHoldTime } from '../../services/summaryService';
+import { formatCountedReps } from '../../utils/formatters';
 import squatIcon from '../../images/icon-squat.png';
 import pushUpIcon from '../../images/icon-push-up.png';
 import plankIcon from '../../images/icon-plank.png';
@@ -91,8 +96,7 @@ function sessionPresentation(session) {
   let goal;
   if (isTimeBased && holdPerSet && requiredSets) goal = `${formatMeasure(holdPerSet * requiredSets)} total`;
   else if (isTimeBased && holdPerSet) goal = `${formatMeasure(holdPerSet)} per set`;
-  else if (repsPerSet && requiredSets && !perLeg) goal = `${repsPerSet * requiredSets} reps`;
-  else if (repsPerSet && perLeg) goal = `${repsPerSet} reps each leg${requiredSets ? ` × ${requiredSets} sets` : ''}`;
+  const repsGoal = repsPerSet && requiredSets ? repsPerSet * requiredSets * (perLeg ? 2 : 1) : null;
 
   return {
     configuration,
@@ -104,6 +108,7 @@ function sessionPresentation(session) {
     isTimeBased,
     configurationLabel: configurationLabel || 'Completed workout',
     goal,
+    repsGoal,
   };
 }
 
@@ -112,7 +117,7 @@ function SummaryMetric({ icon, value, label, detail, result }) {
     <div className="history-session-metric">
       <span aria-hidden="true"><i className={`fa-solid ${icon}`} /></span>
       <div>
-        <strong>{value}</strong>
+        <strong className={value === null ? 'history-session-metric__unevaluated' : undefined}>{value ?? 'Form not evaluated'}</strong>
         <p>{label}</p>
         {result ? <small className={`history-session-result history-session-result--${result.tone}`}>{result.label}</small> : <small>{detail}</small>}
       </div>
@@ -120,107 +125,68 @@ function SummaryMetric({ icon, value, label, detail, result }) {
   );
 }
 
-function FeedbackSummary({ session }) {
-  const issues = Array.isArray(session.formIssues) ? session.formIssues : [];
-  const feedback = session.feedback && typeof session.feedback === 'object' ? session.feedback : null;
-  const paragraph = typeof feedback?.feedbackParagraph === 'string' ? feedback.feedbackParagraph.trim() : '';
-  const issueFeedback = Array.isArray(feedback?.issueFeedback) ? feedback.issueFeedback : [];
-  const issueAdvice = (issue) => {
-    const saved = issueFeedback.find((item) => item?.issueId === issue.issueId);
-    return saved?.advice || issue.advice || '';
-  };
+function SetBreakdown({ presentation, evaluated, trackingInterrupted }) {
+  const noteId = useId();
+  const flaggedRepCounts = presentation.isTimeBased ? [] : presentation.setResults.map((set) => recordedRepCount(set.badReps));
+  const showFlaggedReps = flaggedRepCounts.some((count) => count !== null);
 
-  return (
-    <section className="history-feedback-card history-session-card">
-      <header><span aria-hidden="true"><i className="fa-solid fa-message" /></span><div><h2>Feedback Summary</h2><p>Saved feedback from this session</p></div></header>
-      <div className="history-feedback-card__body">
-        {paragraph ? <p className="history-feedback-card__summary">{paragraph}</p> : issues.length ? (
-          <p className="history-feedback-card__summary history-feedback-card__summary--neutral">Saved coaching feedback is unavailable for this session.</p>
-        ) : (
-          <div className="history-feedback-positive"><i className="fa-regular fa-circle-check" aria-hidden="true" /><div><strong>Great form!</strong><p>No significant form issues were detected during this session.</p></div></div>
-        )}
-        {issues.length > 0 && (
-          <div className="history-feedback-issues">
-            <h3>Detected form issues</h3>
-            <ul>{issues.map((issue, index) => (
-              <li key={issue.issueId || `${issue.label}-${index}`}>
-                <span aria-hidden="true"><i className="fa-solid fa-circle-exclamation" /></span>
-                <div>
-                  <strong>{issue.label || issue.type || 'Recorded form issue'}</strong>
-                  {issueAdvice(issue) && <p>{issueAdvice(issue)}</p>}
-                  {validNumber(issue.count) !== null && <small>{issue.count} {Number(issue.count) === 1 ? 'occurrence' : 'occurrences'}</small>}
-                </div>
-              </li>
-            ))}</ul>
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function SetBreakdown({ session, presentation }) {
-  const invalidCounts = presentation.isTimeBased ? [] : presentation.setResults.map((set) => {
-    const count = validNumber(set.badReps);
-    return Number.isInteger(count) && count >= 0 ? count : null;
-  });
-  const showInvalid = invalidCounts.some((count) => count !== null);
-
-  const setAccuracy = (set) => {
-    const savedAccuracy = validNumber(set.accuracy);
-    if (savedAccuracy !== null) return Math.max(0, Math.min(100, Math.round(savedAccuracy)));
-
-    const goodReps = validNumber(set.goodReps) || 0;
-    const badReps = validNumber(set.badReps) || 0;
-    const attempts = goodReps + badReps;
-    if (attempts > 0) return Math.round((goodReps / attempts) * 100);
-
-    const sessionAccuracy = validNumber(session.accuracy);
-    return sessionAccuracy === null ? null : Math.max(0, Math.min(100, Math.round(sessionAccuracy)));
-  };
+  let note = 'Saved results by set';
+  if (trackingInterrupted) note = 'Attempts that did not count can include camera tracking interruptions.';
+  else if (evaluated && showFlaggedReps) {
+    note = 'Form accuracy is the share of evaluated reps that met the form criteria. Reps flagged for form can lower accuracy even when you reach the rep target.';
+  }
 
   const setValue = (set) => {
     if (presentation.isTimeBased) {
-      const achieved = validNumber(set.holdTime ?? set.completed ?? set.duration);
+      const achieved = recordedSetHoldTime(set);
       const goal = presentation.holdPerSet;
+      if (achieved === null) return 'Hold time not recorded';
       return `${formatMeasure(achieved)}${goal ? ` / ${formatMeasure(goal)}` : ''}`;
     }
+    const counted = recordedRepCount(set.goodReps) ?? recordedRepCount(set.completedReps);
     if (presentation.perLeg) {
       const left = validNumber(set.perLegReps?.left);
       const right = validNumber(set.perLegReps?.right);
       const achieved = left !== null || right !== null
         ? `${left ?? '—'} left / ${right ?? '—'} right`
-        : `${validNumber(set.completedReps ?? set.goodReps) ?? '—'} reps`;
+        : `${counted ?? '—'} reps`;
       return `${achieved}${presentation.repsPerSet ? ` (Goal: ${presentation.repsPerSet} each)` : ''}`;
     }
-    const achieved = validNumber(set.completedReps ?? set.goodReps);
-    return `${achieved ?? '—'}${presentation.repsPerSet ? ` / ${presentation.repsPerSet}` : ''}`;
+    return `${counted ?? '—'}${presentation.repsPerSet ? ` / ${presentation.repsPerSet}` : ''}`;
   };
 
   return (
     <section className="history-breakdown-card history-session-card">
-      <header><h2>Set Breakdown</h2><p>Saved results by set</p></header>
+      <header>
+        <h2>Set Breakdown</h2>
+        <p id={noteId}>{note}</p>
+      </header>
       {presentation.setResults.length ? (
         <div className="history-breakdown-scroll">
-          <table className={`set-breakdown-table${showInvalid ? ' history-breakdown-with-invalid' : ''}`} aria-label="Set breakdown">
+          <table className={`set-breakdown-table${showFlaggedReps ? ' history-breakdown-with-flagged-reps' : ''}`} aria-label="Set breakdown" aria-describedby={noteId}>
             <thead>
               <tr>
                 <th scope="col">Set</th>
-                <th scope="col" className="set-breakdown-table__value">{presentation.isTimeBased ? 'Time (Goal)' : 'Reps (Goal)'}</th>
-                {showInvalid && <th scope="col" className="set-breakdown-table__value">Invalid</th>}
+                <th scope="col" className="set-breakdown-table__value">{presentation.isTimeBased ? 'Time (Goal)' : 'Counted Reps / Goal'}</th>
+                {showFlaggedReps && <th scope="col" className="set-breakdown-table__value">{trackingInterrupted ? 'Attempts not counted' : 'Reps flagged for form'}</th>}
                 <th scope="col" className="set-breakdown-table__value">Accuracy</th>
-                <th scope="col">Result</th>
+                {!trackingInterrupted && <th scope="col">Result</th>}
               </tr>
             </thead>
             <tbody>{presentation.setResults.map((set, index) => {
-              const result = resultLabel(setAccuracy(set));
+              const setAccuracy = evaluated ? recordedSetAccuracy(set, presentation.isTimeBased) : null;
+              const result = !trackingInterrupted ? resultLabel(setAccuracy) : null;
               return (
                 <tr key={set.setNum || index}>
                   <td className="set-breakdown-table__set">{set.setNum || index + 1}</td>
                   <td className="set-breakdown-table__value">{setValue(set)}</td>
-                  {showInvalid && <td className="set-breakdown-table__value">{invalidCounts[index] ?? 'Not recorded'}</td>}
-                  <td className={`set-breakdown-table__value${result ? ` is-${result.tone}` : ''}`}>{result ? `${result.accuracy}%` : '—'}</td>
-                  <td><span className={`set-breakdown-table__result history-breakdown-result history-breakdown-result--${result?.tone || 'neutral'}`}>{result?.label || 'No data'}</span></td>
+                  {showFlaggedReps && <td className="set-breakdown-table__value">{flaggedRepCounts[index] ?? 'Not recorded'}</td>}
+                  <td className={`set-breakdown-table__value${result ? ` is-${result.tone}` : ''}`}>
+                    {setAccuracy === null ? (evaluated ? 'Not recorded' : '—') : `${setAccuracy}%`}
+                  </td>
+                  {!trackingInterrupted && (
+                    <td>{result || !evaluated ? <span className={`set-breakdown-table__result history-breakdown-result history-breakdown-result--${result?.tone || 'neutral'}`}>{result?.label || 'Not evaluated'}</span> : '—'}</td>
+                  )}
                 </tr>
               );
             })}</tbody>
@@ -241,6 +207,7 @@ export default function HistorySessionSummaryPage() {
   const restoreSummaryFocus = useRef(null);
   const current = request && request.sessionId === sessionId && request.attempt === attempt ? request : null;
   const session = current?.session;
+  const coaching = useSessionCoaching(session);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -308,14 +275,29 @@ export default function HistorySessionSummaryPage() {
 
   const icon = exerciseIcons[session.exercise];
   const completedAt = formatCompletedAt(session.completedAt);
-  const overallResult = resultLabel(session.accuracy);
+  const evaluated = hasEvaluatedMovement(session);
+  const trackingInterrupted = evaluated && hasTrackingInterruptions(session);
+  const overallResult = evaluated ? resultLabel(session.accuracy) : null;
+  const accuracyValue = overallResult ? `${overallResult.accuracy}%` : '—';
+  const holdTime = recordedHoldTime(session.totalHoldTime);
+  const { counted, attempts } = recordedRepTotals(session);
   const metrics = [
     presentation.isTimeBased
-      ? { icon: 'fa-stopwatch', value: formatMeasure(session.totalHoldTime), label: 'Total Hold Time', detail: presentation.goal ? `Goal: ${presentation.goal}` : 'Saved hold time' }
-      : { icon: 'fa-rotate', value: validNumber(session.totalReps) ?? '—', label: 'Total Reps', detail: presentation.goal ? `Goal: ${presentation.goal}` : 'Saved repetition total' },
+      ? { icon: 'fa-stopwatch', value: holdTime === null ? '—' : formatMeasure(holdTime), label: 'Total Hold Time', detail: holdTime === null ? 'Hold time not recorded' : presentation.goal ? `Goal: ${presentation.goal}` : 'Saved hold time' }
+      : {
+          icon: 'fa-rotate',
+          value: formatCountedReps(counted, presentation.repsGoal),
+          label: presentation.repsGoal ? 'Counted Reps / Goal' : 'Counted Reps',
+          detail: attempts === null ? null : `${attempts} ${attempts === 1 ? 'attempt' : 'attempts'}`,
+        },
     { icon: 'fa-clock', value: formatClock(session.duration), label: 'Total Time', detail: 'Session duration' },
     { icon: 'fa-layer-group', value: `${session.setsCompleted} / ${presentation.requiredSets || session.setsCompleted}`, label: 'Sets Completed', detail: `Goal: ${presentation.requiredSets || session.setsCompleted} sets` },
-    { icon: 'fa-bullseye', value: overallResult ? `${overallResult.accuracy}%` : '—', label: 'Form Accuracy', detail: 'No accuracy data', result: overallResult },
+    {
+      icon: 'fa-bullseye', value: evaluated ? accuracyValue : null,
+      label: trackingInterrupted ? 'Recorded Accuracy' : 'Form Accuracy',
+      detail: evaluated && !overallResult ? 'No accuracy data' : null,
+      result: trackingInterrupted ? null : overallResult,
+    },
   ];
 
   return (
@@ -338,11 +320,12 @@ export default function HistorySessionSummaryPage() {
             <div><h2>{session.exerciseName}</h2><p>{presentation.configurationLabel}</p><small><i className="fa-solid fa-check" aria-hidden="true" />Completed</small></div>
           </div>
           <div className="history-session-metrics">{metrics.map((metric) => <SummaryMetric key={metric.label} {...metric} />)}</div>
+          {trackingInterrupted && <p className="history-session-overview__tracking-note">{TRACKING_ACCURACY_NOTE}</p>}
         </section>
 
         <div className="history-session-middle">
-          <FeedbackSummary session={session} />
-          <SetBreakdown session={session} presentation={presentation} />
+          <SessionCoaching className="history-feedback-card" session={session} {...coaching} />
+          <SetBreakdown presentation={presentation} evaluated={evaluated} trackingInterrupted={trackingInterrupted} />
         </div>
 
         <div className="history-session-actions"><Link to={backTo} state={backState}>{backLabel}</Link></div>

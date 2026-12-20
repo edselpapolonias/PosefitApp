@@ -103,7 +103,68 @@ function normalizeSessionFeedback(feedback) {
         feedbackText(feedback.whatToImprove || feedback.areasForImprovement || feedback.recommendations),
     ].filter(Boolean).join(' ');
 
-    return feedbackParagraph ? { feedbackParagraph, issueFeedback: Array.isArray(feedback.issueFeedback) ? feedback.issueFeedback : [] } : null;
+    const source = feedbackText(feedback.source);
+    return feedbackParagraph ? {
+        feedbackParagraph,
+        issueFeedback: Array.isArray(feedback.issueFeedback) ? feedback.issueFeedback : [],
+        ...(source && { source }),
+    } : null;
+}
+
+export function hasEvaluatedMovement(session) {
+    const sets = Array.isArray(session.setResults) ? session.setResults : [];
+    if (session.metricType === 'time') {
+        // Plank stores whole seconds, but only saves a scored timed set after evaluating movement.
+        return session.analysis?.evaluatedSeconds > 0 || session.totalHoldTime > 0 || sets.some((set) => (
+            recordedSetHoldTime(set) > 0 || (typeof set?.completed === 'boolean' && Number.isFinite(set.accuracy))
+        ));
+    }
+
+    return session.correctReps > 0 || session.incorrectReps > 0 || session.totalReps > 0 || sets.some((set) => (
+        set?.goodReps > 0 || set?.badReps > 0 || set?.completedReps > 0
+    ));
+}
+
+function recordedNumber(value) {
+    if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+}
+
+export function recordedHoldTime(value) {
+    const seconds = recordedNumber(value);
+    return seconds !== null && seconds >= 0 ? seconds : null;
+}
+
+export function recordedSetHoldTime(set) {
+    return recordedHoldTime(set?.holdTime) ?? recordedHoldTime(set?.completed);
+}
+
+export function recordedRepCount(value) {
+    const count = recordedNumber(value);
+    return Number.isInteger(count) && count >= 0 ? count : null;
+}
+
+export function recordedRepTotals(result) {
+    const attempts = recordedRepCount(result.totalReps);
+    const correct = recordedRepCount(result.correctReps);
+    const incorrect = recordedRepCount(result.incorrectReps);
+    return {
+        counted: correct ?? (attempts !== null && incorrect !== null && attempts >= incorrect
+            ? attempts - incorrect
+            : null),
+        attempts: attempts ?? (correct !== null && incorrect !== null ? correct + incorrect : null),
+    };
+}
+
+export function recordedSetAccuracy(set, isTimeBased) {
+    const accuracy = recordedNumber(set.accuracy);
+    if (accuracy !== null) return Math.max(0, Math.min(100, Math.round(accuracy)));
+    if (isTimeBased) return null;
+
+    const good = recordedRepCount(set.goodReps) ?? recordedRepCount(set.completedReps);
+    const bad = recordedRepCount(set.badReps);
+    return good !== null && bad !== null && good + bad > 0 ? calculateAccuracy(good, bad) : null;
 }
 
 export function createSessionResult(data = {}) {
@@ -111,6 +172,14 @@ export function createSessionResult(data = {}) {
     const metricType = data.metricType === 'time' ? 'time' : 'reps';
     const correctReps = toNonNegativeNumber(data.correctReps);
     const incorrectReps = toNonNegativeNumber(data.incorrectReps);
+    const totalHoldTime = recordedHoldTime(data.totalHoldTime);
+    const analysis = data.analysis && typeof data.analysis === 'object' ? data.analysis : {};
+    const formIssues = normalizeFormIssues(data.formIssues, String(exercise.id || '').trim().toLowerCase());
+    // Older normalized sessions also contain an empty list when no form data was supplied.
+    const formIssuesRecorded = analysis.formIssuesRecorded ?? (
+        data.version == null && Array.isArray(data.formIssues)
+        && (data.formIssues.length === 0 || formIssues.length > 0)
+    );
     const suppliedAccuracy = Number(data.accuracy);
     const accuracy = Number.isFinite(suppliedAccuracy)
         ? Math.max(0, Math.min(100, Math.round(suppliedAccuracy)))
@@ -130,13 +199,15 @@ export function createSessionResult(data = {}) {
         setsCompleted: Math.round(toNonNegativeNumber(data.setsCompleted)),
         correctReps: metricType === 'reps' ? Math.round(correctReps) : null,
         incorrectReps: metricType === 'reps' ? Math.round(incorrectReps) : null,
-        totalReps: metricType === 'reps' ? Math.round(toNonNegativeNumber(data.totalReps, correctReps)) : null,
-        totalHoldTime: metricType === 'time' ? Math.round(toNonNegativeNumber(data.totalHoldTime)) : null,
+        totalReps: metricType === 'reps' ? Math.round(toNonNegativeNumber(data.totalReps, correctReps + incorrectReps)) : null,
+        totalHoldTime: metricType === 'time' && totalHoldTime !== null
+            ? Math.round(totalHoldTime)
+            : null,
         accuracy,
-        formIssues: normalizeFormIssues(data.formIssues, String(exercise.id || '').trim().toLowerCase()),
+        formIssues,
         setResults: Array.isArray(data.setResults) ? data.setResults : [],
         config: data.config && typeof data.config === 'object' ? data.config : {},
-        analysis: data.analysis && typeof data.analysis === 'object' ? data.analysis : {},
+        analysis: { ...analysis, formIssuesRecorded },
         feedback: normalizeSessionFeedback(data.feedback),
         workoutContext: data.workoutContext?.source === 'workout-plan' ? data.workoutContext : null,
     };
@@ -164,7 +235,11 @@ export function updateStoredSessionFeedback(sessionId, feedback) {
     saveSessionFeedback(sessionId, feedback);
     const stored = readLatestSessionResult();
     if (!stored || stored.id !== sessionId) return;
-    saveLatestSessionResult({ ...stored, feedback });
+    try {
+        saveLatestSessionResult({ ...stored, feedback });
+    } catch {
+        // The current summary and History can still use the in-memory feedback.
+    }
 }
 
 export function readSessionFeedback(sessionId) {

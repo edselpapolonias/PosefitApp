@@ -8,7 +8,6 @@
   --auth-ink: #172033;
   --auth-muted: #687080;
   --auth-orange: #f46419;
-  --auth-orange-dark: #d94e08;
   --auth-border: #dfe3e8;
   min-height: 100vh;
   display: grid;
@@ -108,7 +107,7 @@
   padding: 0 1px 13px;
   border: 0;
   background: transparent;
-  color: #7a818d;
+  color: var(--posefit-secondary-text);
   font: inherit;
   font-size: 14px;
   font-weight: 600;
@@ -315,7 +314,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--auth-orange-dark);
+  color: var(--posefit-action);
   font: inherit;
   font-weight: 700;
   cursor: pointer;

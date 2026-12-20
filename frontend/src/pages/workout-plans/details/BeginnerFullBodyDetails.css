@@ -27,7 +27,7 @@
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  color: #ff5a0a;
+  color: var(--posefit-action);
   font-size: 11px;
   font-weight: 600;
   background: transparent;
@@ -35,10 +35,13 @@
   cursor: pointer;
 }
 
-.beginner-detail-page__back:hover,
+.beginner-detail-page__back:hover {
+  color: var(--posefit-action-hover);
+}
+
 .beginner-detail-page__back:focus-visible {
-  color: #dc4903;
-  outline: none;
+  outline: 2px solid var(--posefit-action);
+  outline-offset: 3px;
 }
 
 .beginner-detail-layout__primary {
@@ -252,7 +255,7 @@
   color: #fff;
   font-size: 11px;
   font-weight: 600;
-  background: #ff5a0a;
+  background: var(--posefit-action);
   border-radius: 4px;
 }
 

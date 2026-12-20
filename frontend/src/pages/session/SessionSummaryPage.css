@@ -19,36 +19,68 @@
 
 .session-summary__plan-context {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 13px;
-  padding: 16px 20px;
-  border: 1px solid rgba(150, 53, 232, 0.2);
-  border-radius: 16px;
-  background: #faf5ff;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-bottom: 16px;
+  padding: 14px 18px;
+  background: #fff;
+  border: 1px solid #e1e5ea;
+  border-radius: 9px;
 }
 
-.session-summary__plan-context div { display: grid; gap: 3px; }
-.session-summary__plan-context div:last-child { text-align: right; }
-.session-summary__plan-context span { color: #7c3aed; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
-.session-summary__plan-context strong { color: #332341; font-size: 0.92rem; }
+.session-summary__plan-set {
+  display: grid;
+  gap: 3px;
+}
 
-.session-summary__workout-progress { padding: 22px; }
-.session-summary__workout-progress-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.session-summary__workout-progress-heading span { color: #7c3aed; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
-.session-summary__workout-progress-heading h2 { margin: 4px 0 0; }
-.session-summary__workout-progress-heading > strong { color: #7c3aed; padding: 8px 12px; border-radius: 999px; background: #f3e8ff; white-space: nowrap; }
-.session-summary__workout-exercises { display: grid; gap: 8px; margin: 18px 0; }
+.session-summary__plan-set strong {
+  color: #263243;
+  font-size: 15px;
+}
+
+.session-summary__plan-context span {
+  color: var(--posefit-secondary-text);
+  font-size: 13px;
+}
+
+.session-summary__plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.session-summary__workout-progress h2 { margin: 0; }
+.session-summary__workout-exercises { display: grid; gap: 8px; margin-top: 14px; }
 .session-summary__workout-exercises > div { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #f8fafc; color: #64748b; }
 .session-summary__workout-exercises > div.is-complete { color: #15803d; background: #f0fdf4; }
-.session-summary__next-button { width: 100%; display: flex; justify-content: center; align-items: center; gap: 10px; padding: 13px 18px; border: 0; border-radius: 12px; color: #fff; background: #7c3aed; font-weight: 800; cursor: pointer; }
-.session-summary__next-button:disabled { cursor: wait; opacity: 0.7; }
-.session-summary__workout-error { color: #b91c1c; font-weight: 600; }
 
-@media (max-width: 640px) {
-  .session-summary__plan-context { flex-direction: column; gap: 12px; }
-  .session-summary__plan-context div:last-child { text-align: left; }
-  .session-summary__workout-progress-heading { align-items: flex-start; flex-direction: column; }
+.session-summary__next-button {
+  min-height: 44px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 7px;
+  color: #fff;
+  background: var(--posefit-action);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.session-summary__next-button:hover:not(:disabled) { background: var(--posefit-action-hover); }
+.session-summary__next-button:focus-visible { outline: 2px solid var(--posefit-action); outline-offset: 3px; }
+.session-summary__next-button:disabled { cursor: wait; }
+.session-summary__workout-error { flex-basis: 100%; margin: 0; color: #b91c1c; font-size: 13px; }
+
+@media (min-width: 641px) {
+  .session-summary__plan-actions { margin-inline-start: auto; justify-content: flex-end; }
+  .session-summary__workout-error { text-align: end; }
 }
 
 .session-summary__breadcrumb {
@@ -193,15 +225,7 @@
   margin-bottom: 16px;
 }
 
-.session-summary__lower-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
-  gap: 13px;
-  align-items: start;
-}
-
-.session-summary__top > *,
-.session-summary__lower-grid > * {
+.session-summary__top > * {
   min-width: 0;
   max-width: 100%;
 }
@@ -289,8 +313,6 @@
 
 .summary-metric__content > .summary-metric__secondary {
   margin-top: 3px;
-  color: #8a93a2;
-  font-size: 7px;
 }
 
 .summary-metric--good .summary-metric__content > strong,
@@ -306,140 +328,6 @@
 .summary-metric--needs-work .summary-metric__content > strong,
 .summary-metric--needs-work .summary-metric__content > small {
   color: #cf4248;
-}
-
-.session-feedback {
-  min-height: 188px;
-  padding: 21px 22px;
-}
-
-.session-feedback > h2 {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 15px;
-  line-height: 1.4;
-}
-
-.session-feedback > h2 i {
-  color: #9e58f4;
-  font-size: 18px;
-}
-
-.session-feedback__panel {
-  width: 100%;
-  max-width: 100%;
-  min-height: 137px;
-  margin-top: 14px;
-  padding: 18px 20px;
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-  background: linear-gradient(120deg, #f7f2ff 0%, #fdfbff 100%);
-  border: 1px solid #e6d9f8;
-  border-radius: 13px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8);
-}
-
-.session-feedback__robot {
-  width: 48px;
-  height: 48px;
-  display: grid;
-  place-items: center;
-  color: #ffffff;
-  font-size: 21px;
-  background: linear-gradient(145deg, #a26bf6, #8e51e8);
-  border: 5px solid #ddcbfa;
-  border-radius: 50%;
-  box-shadow: 0 7px 17px rgba(117, 67, 181, .18);
-}
-
-.session-feedback__body {
-  min-width: 0;
-  display: grid;
-  align-content: start;
-  gap: 11px;
-}
-
-.session-feedback__paragraph {
-  margin: 0;
-  color: #28334a;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.72;
-  overflow-wrap: anywhere;
-}
-
-.session-feedback__issue {
-  padding: 12px 14px;
-  background: rgba(255, 255, 255, .76);
-  border: 1px solid rgba(126, 77, 190, .16);
-  border-left: 3px solid #a265ee;
-  border-radius: 10px;
-}
-
-.session-feedback__issue strong {
-  display: block;
-  margin-bottom: 5px;
-  color: #4a2778;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.4;
-}
-
-.session-feedback__issue p {
-  margin: 0;
-  color: #3f4960;
-  font-size: 12px;
-  line-height: 1.62;
-  overflow-wrap: anywhere;
-}
-
-.session-feedback__issue p + p {
-  margin-top: 8px;
-}
-
-.session-feedback__issue p span {
-  display: inline-flex;
-  padding: 3px 8px;
-  color: #6737a5;
-  background: #eee3fc;
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.35;
-}
-
-.session-feedback__loading,
-.session-feedback__unavailable {
-  min-height: 72px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  color: #554866;
-}
-
-.session-feedback__loading > span {
-  width: 22px;
-  height: 22px;
-  flex: 0 0 auto;
-  border: 3px solid #ddcdf5;
-  border-top-color: #9355ec;
-  border-radius: 50%;
-  animation: summary-spin 0.8s linear infinite;
-}
-
-.session-feedback__loading p,
-.session-feedback__unavailable p {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-.session-feedback__unavailable i {
-  color: #8c50dd;
 }
 
 .session-breakdown {
@@ -558,14 +446,14 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  color: #687489;
+  color: var(--posefit-secondary-text);
   text-align: center;
 }
 
 .session-progress__state p {
-  max-width: 230px;
+  max-width: 45ch;
   margin: 0;
-  font-size: 9px;
+  font-size: 13px;
   line-height: 1.55;
 }
 
@@ -612,13 +500,13 @@
   display: block;
   margin-bottom: 6px;
   color: #20293b;
-  font-size: 11px;
+  font-size: 14px;
 }
 
 .session-progress__first p {
   margin: 0;
-  color: #687489;
-  font-size: 9px;
+  color: var(--posefit-secondary-text);
+  font-size: 13px;
   line-height: 1.6;
 }
 
@@ -628,8 +516,8 @@
 
 .session-progress__subtitle {
   margin: 0 0 10px;
-  color: #687489;
-  font-size: 9px;
+  color: var(--posefit-secondary-text);
+  font-size: 13px;
   line-height: 1.45;
 }
 
@@ -637,17 +525,20 @@
   width: 100%;
   max-width: 100%;
   padding: 7px 10px;
-  background: #fff8f3;
-  border-radius: 9px;
+  background: #f8f9fa;
+  border: 1px solid #eceff2;
+  border-radius: 7px;
+  font-variant-numeric: tabular-nums;
 }
 
 .session-progress__matrix-row {
-  min-height: 25px;
+  min-height: 36px;
+  padding-block: 7px;
   display: grid;
   grid-template-columns: minmax(100px, 1.25fr) repeat(2, minmax(58px, 0.8fr));
   align-items: center;
   gap: 6px;
-  border-bottom: 1px solid rgba(255, 90, 10, 0.09);
+  border-bottom: 1px solid #e6e9ed;
 }
 
 .session-progress__matrix-row:last-child {
@@ -655,41 +546,41 @@
 }
 
 .session-progress__matrix-row > span {
-  color: #667287;
-  font-size: 8px;
-  line-height: 1.3;
+  color: var(--posefit-secondary-text);
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .session-progress__matrix-row > strong {
   min-width: 0;
-  color: #172033;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1.3;
+  color: #1f2937;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.35;
   text-align: center;
   overflow-wrap: anywhere;
 }
 
-.session-progress__matrix-header {
-  min-height: 22px;
-}
-
 .session-progress__matrix-header > span {
-  color: #9a6f58;
-  font-size: 7px;
+  color: #364152;
   font-weight: 700;
   text-align: center;
-  text-transform: uppercase;
-  letter-spacing: 0.35px;
 }
 
 .session-progress__matrix-header > span:first-child {
   text-align: left;
 }
 
-.session-progress__matrix-row:nth-child(2) > strong {
-  color: #f25717;
-  font-size: 12px;
+.session-progress__matrix-score > strong {
+  font-size: 20px;
+}
+
+.session-progress__notice {
+  margin: 0 0 10px;
+  color: #364152;
+  font-size: 13px;
+  line-height: 1.45;
 }
 
 .session-progress__configuration {
@@ -697,21 +588,21 @@
   margin-top: 9px;
   padding: 4px 8px;
   display: inline-flex;
-  color: #9a6414;
-  font-size: 8px;
+  color: #79520e;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1.35;
   background: #fff3d7;
-  border-radius: 999px;
+  border-radius: 5px;
 }
 
 .session-progress__configuration--same_configuration {
-  color: #278e35;
+  color: #257645;
   background: #eaf7ec;
 }
 
 .session-progress__configuration--configuration_unavailable {
-  color: #687489;
+  color: var(--posefit-secondary-text);
   background: #edf0f4;
 }
 
@@ -720,46 +611,49 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 10px;
+  font-size: 15px;
+  line-height: 1.35;
 }
 
 .session-progress__difference > span {
-  width: 21px;
-  height: 21px;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
   display: grid;
   place-items: center;
-  color: #ffffff;
   border-radius: 50%;
+  font-size: 12px;
 }
 
 .session-progress__difference--improved {
-  color: #278e35;
+  color: #257645;
 }
 
 .session-progress__difference--improved > span {
-  background: #36a747;
+  background: #eaf7ec;
 }
 
 .session-progress__difference--decreased {
-  color: #b46a21;
+  color: #855317;
 }
 
 .session-progress__difference--decreased > span {
-  background: #df8933;
+  background: #fff3d7;
 }
 
 .session-progress__difference--no_change {
-  color: #637086;
+  color: var(--posefit-secondary-text);
 }
 
 .session-progress__difference--no_change > span {
-  background: #8a94a5;
+  background: #edf0f4;
 }
 
 .session-progress__message {
   margin: 8px 0 0;
-  color: #59667b;
-  font-size: 8px;
+  max-width: 70ch;
+  color: var(--posefit-secondary-text);
+  font-size: 13px;
   line-height: 1.5;
 }
 
@@ -847,20 +741,12 @@
 }
 
 @media (max-width: 900px) {
-  .session-summary__lower-grid {
-    grid-template-columns: 1fr;
-  }
-
   .session-summary__top {
     margin-bottom: 16px;
   }
 
   .session-overview__metrics {
     margin-top: 20px;
-  }
-
-  .session-summary__lower-grid {
-    gap: 16px;
   }
 }
 
@@ -893,17 +779,6 @@
     padding-left: 7px;
   }
 
-  .session-feedback__panel {
-    grid-template-columns: 1fr;
-    padding: 17px;
-  }
-
-  .session-feedback__robot {
-    width: 42px;
-    height: 42px;
-    border-width: 4px;
-  }
-
   .session-feedback,
   .session-progress,
   .session-breakdown {
@@ -916,30 +791,9 @@
     padding-inline: 14px;
   }
 
-  .session-summary__top,
-  .session-summary__lower-grid {
+  .session-summary__top {
     gap: 12px;
     margin-bottom: 12px;
-  }
-
-  .session-feedback__panel {
-    padding: 15px;
-  }
-
-  .session-feedback__paragraph {
-    font-size: 13px;
-    line-height: 1.68;
-  }
-
-  .session-feedback__issue {
-    padding: 11px 12px;
-  }
-
-  .session-feedback__issue strong,
-  .session-feedback__issue p,
-  .session-feedback__loading p,
-  .session-feedback__unavailable p {
-    font-size: 11.5px;
   }
 
   .session-overview {
@@ -1009,7 +863,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .session-feedback__loading > span,
   .session-progress__loading > span {
     animation: none;
   }
@@ -1045,35 +898,9 @@
   color: #ff5a0a;
 }
 
-.session-summary__plan-context {
-  margin-bottom: 16px;
-  padding: 14px 18px;
-  background: #fff;
-  border: 1px solid #e1e5ea;
-  border-radius: 9px;
-}
-
-.session-summary__plan-context span,
-.session-summary__workout-progress-heading span {
-  color: #ff5a0a;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: .05em;
-}
-
-.session-summary__plan-context strong {
-  color: #364152;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.session-summary__top,
-.session-summary__lower-grid {
+.session-summary__top {
   gap: 16px;
   margin-bottom: 16px;
-}
-
-.session-summary__top {
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -1098,6 +925,13 @@
 
 .session-overview__metrics {
   margin-top: 20px;
+}
+
+.session-overview__tracking-note {
+  margin: 12px 0 0;
+  color: var(--posefit-secondary-text);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .summary-metric {
@@ -1129,16 +963,25 @@
   font-weight: 650;
 }
 
+.summary-metric__content > .summary-metric__unevaluated {
+  font-size: 14px;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .summary-metric__content > span {
   margin-top: 4px;
-  color: #536072;
-  font-size: 9px;
+  color: var(--posefit-secondary-text);
+  font-size: 13px;
+  line-height: 1.35;
 }
 
 .summary-metric__content > small {
   margin-top: 3px;
-  color: #8a93a1;
-  font-size: 8px;
+  color: var(--posefit-secondary-text);
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .summary-metric--good .summary-metric__content > strong,
@@ -1222,95 +1065,12 @@
 }
 
 .session-feedback {
-  min-height: 188px;
+  margin-bottom: 16px;
   padding: 20px;
 }
 
-.session-feedback > h2 {
-  gap: 8px;
-  font-size: 14px;
-  font-weight: 650;
-}
-
-.session-feedback > h2 i {
-  color: #ff5a0a;
-  font-size: 13px;
-}
-
-.session-feedback__panel {
-  min-height: 132px;
-  margin-top: 15px;
-  padding: 16px;
-  grid-template-columns: 34px minmax(0, 1fr);
-  gap: 12px;
-  background: #f8f9fa;
-  border: 1px solid #e8ebef;
-  border-radius: 8px;
-  box-shadow: none;
-}
-
-.session-feedback__robot {
-  width: 32px;
-  height: 32px;
-  color: #ff5a0a;
-  font-size: 13px;
-  background: #fff4ed;
-  border: 0;
-  border-radius: 7px;
-  box-shadow: none;
-}
-
-.session-feedback__body {
-  gap: 9px;
-}
-
-.session-feedback__paragraph {
-  color: #3f4a5d;
-  font-size: 13px;
-  font-weight: 450;
-  line-height: 1.7;
-}
-
-/* Preserve the approved detected-form-issue type sizes. */
-.session-feedback__issue {
-  padding: 12px 14px;
-  background: #fff;
-  border: 1px solid #e7eaee;
-  border-left: 0;
-  border-radius: 8px;
-}
-
-.session-feedback__issue strong {
-  color: #2f394d;
-  font-size: 12px;
-}
-
-.session-feedback__issue p {
-  color: #5c667a;
-  font-size: 12px;
-}
-
-.session-feedback__issue p span {
-  color: #bd4610;
-  background: #fff0e8;
-  font-size: 10px;
-}
-
-.session-feedback__loading,
-.session-feedback__unavailable {
-  color: #687386;
-}
-
-.session-feedback__loading > span {
-  border-color: #f2d8ca;
-  border-top-color: #ff5a0a;
-}
-
-.session-feedback__unavailable i {
-  color: #ff5a0a;
-}
-
 .session-progress {
+  margin-bottom: 16px;
   min-height: 188px;
   padding: 20px;
 }
@@ -1344,38 +1104,8 @@
   box-shadow: none;
 }
 
-.session-progress__matrix {
-  background: #f8f9fa;
-  border: 1px solid #eceff2;
-  border-radius: 7px;
-}
-
-.session-progress__matrix-row {
-  border-bottom-color: #e6e9ed;
-}
-
-.session-progress__matrix-header > span {
-  color: #7d8695;
-}
-
-.session-progress__matrix-row:nth-child(2) > strong {
-  color: #ff5a0a;
-}
-
-.session-progress__configuration {
-  border-radius: 5px;
-}
-
 .session-summary__workout-progress {
   padding: 20px;
-}
-
-.session-summary__workout-progress-heading > strong {
-  padding: 6px 9px;
-  color: #bd4610;
-  background: #fff0e8;
-  border-radius: 5px;
-  font-size: 10px;
 }
 
 .session-summary__workout-exercises > div {
@@ -1390,14 +1120,6 @@
   color: #257645;
   background: #f4faf6;
   border-color: #dceee2;
-}
-
-.session-summary__next-button {
-  padding: 12px 18px;
-  background: #ff5a0a;
-  border-radius: 7px;
-  font-size: 11px;
-  font-weight: 650;
 }
 
 .session-summary__dashboard-button {
@@ -1435,16 +1157,6 @@
   .session-overview__metrics {
     gap: 16px 0;
   }
-
-  .session-feedback__panel {
-    grid-template-columns: 32px minmax(0, 1fr);
-    padding: 14px;
-  }
-
-  .session-feedback__robot {
-    width: 30px;
-    height: 30px;
-  }
 }
 
 @media (max-width: 480px) {
@@ -1453,8 +1165,7 @@
     padding-left: 14px;
   }
 
-  .session-summary__top,
-  .session-summary__lower-grid {
+  .session-summary__top {
     gap: 12px;
   }
 
@@ -1463,19 +1174,6 @@
   .session-progress,
   .session-breakdown {
     padding: 16px;
-  }
-
-  .session-feedback__panel {
-    padding: 13px;
-  }
-
-  .session-feedback__paragraph {
-    font-size: 13px;
-  }
-
-  .session-feedback__issue strong,
-  .session-feedback__issue p {
-    font-size: 11.5px;
   }
 
   .session-summary__dashboard-button {

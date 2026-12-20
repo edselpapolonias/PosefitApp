@@ -1,0 +1,161 @@
+.session-coaching {
+  min-width: 0;
+  color: var(--posefit-secondary-text);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  background: #fffaf6;
+  border: 1px solid #ecd8ca;
+  border-radius: 10px;
+}
+
+.session-coaching > h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  color: #202a39;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.session-coaching > h2 i {
+  color: #ff5a0a;
+  font-size: 13px;
+}
+
+.session-coaching__content { max-width: 50rem; }
+
+.session-coaching__content > :not(.session-coaching__focus) { max-width: 72ch; }
+
+.session-coaching h3 {
+  margin: 0;
+  color: #28334a;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.session-coaching p {
+  margin: 6px 0 0;
+}
+
+.session-coaching .session-coaching__focus-heading {
+  color: var(--posefit-action);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.session-coaching__issue-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+
+.session-coaching__count {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.session-coaching__cue-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+}
+
+.session-coaching__cue-copy {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+
+.session-coaching .session-coaching__cue {
+  max-width: 62ch;
+  margin: 6px 0 10px;
+  color: #28334a;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.session-coaching__demonstration,
+.session-coaching__retry,
+.session-coaching summary {
+  color: var(--posefit-action);
+  font-weight: 650;
+}
+
+.session-coaching__demonstration {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 8px 12px;
+  background: #fff;
+  border: 1px solid #dfc3b4;
+  border-radius: 8px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.session-coaching__demonstration:hover { background: #fff0e6; }
+
+.session-coaching__empty .session-coaching__demonstration { margin-top: 12px; }
+
+.session-coaching :is(button, summary):focus-visible {
+  outline: 2px solid var(--posefit-action);
+  outline-offset: 2px;
+}
+
+.session-coaching__more { margin-top: 8px; }
+
+.session-coaching summary {
+  width: fit-content;
+  max-width: 100%;
+  padding-block: 7px;
+  cursor: pointer;
+}
+
+.session-coaching__note-count {
+  display: inline-block;
+  margin-inline-start: 10px;
+  color: var(--posefit-secondary-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.session-coaching__retry {
+  min-height: 36px;
+  margin-top: 4px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.session-coaching ul {
+  margin: 6px 0 0;
+  padding-inline-start: 20px;
+  list-style: disc;
+}
+
+.session-coaching li { margin-block: 8px; }
+.session-coaching li strong { color: #28334a; }
+.session-coaching li p { margin: 2px 0; }
+
+.session-coaching .session-coaching__status {
+  margin: 0;
+  font-size: 12px;
+}
+
+.session-coaching .session-coaching__status:not(:empty) {
+  margin-top: 8px;
+}
+
+.session-coaching__focus ~ .session-coaching__camera {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid #ecd8ca;
+}

@@ -9,12 +9,15 @@ function playVideo(video) {
   });
 }
 
-export default function ExerciseDemoModal({ exerciseName, videoSrc, onClose }) {
+export default function ExerciseDemoModal({ exerciseName, videoSrc, description, focusLabel, focusCue, onClose }) {
   const dialogRef = useRef(null);
   const videoRef = useRef(null);
   const closeRef = useRef(null);
   const retryRef = useRef(null);
   const titleId = useId();
+  const cueId = `${titleId}-cue`;
+  const descriptionId = `${titleId}-movement`;
+  const describedBy = [focusCue && cueId, description && descriptionId].filter(Boolean).join(' ');
   const [mediaStatus, setMediaStatus] = useState('loading');
   const [videoRatio, setVideoRatio] = useState(16 / 9);
   const [playing, setPlaying] = useState(false);
@@ -82,18 +85,21 @@ export default function ExerciseDemoModal({ exerciseName, videoSrc, onClose }) {
   return createPortal(
     <dialog
       ref={dialogRef}
-      className="exercise-demo"
+      className={focusCue ? 'exercise-demo exercise-demo--coaching' : 'exercise-demo'}
       style={{ '--demo-video-ratio': videoRatio }}
       aria-labelledby={titleId}
+      aria-describedby={describedBy || undefined}
       aria-modal="true"
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
     >
       <div className="exercise-demo__panel">
         <header>
-          <h2 id={titleId}>EXERCISE DEMONSTRATION</h2>
+          <h2 id={titleId}>{exerciseName} demonstration</h2>
           <button ref={closeRef} type="button" className="exercise-demo__close" aria-label="Close demonstration video" onClick={onClose}><i className="fa-solid fa-xmark" aria-hidden="true" /></button>
         </header>
+        {focusCue && <p id={cueId} className="exercise-demo__cue"><strong>{focusLabel}</strong><span>{focusCue}</span></p>}
+        {description && <p id={descriptionId} className="exercise-demo__description"><strong>Movement in words</strong><span>{description}</span></p>}
         <div className="exercise-demo__player">
           <video
             ref={videoRef}

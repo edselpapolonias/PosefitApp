@@ -268,6 +268,8 @@ test('handles backend errors and retries without fabricated zero metrics', async
     .mockImplementationOnce(() => new Promise((resolve) => { finishRetry = resolve; }));
   render(<DashboardPage />);
   expect(await screen.findByRole('alert')).toHaveTextContent('couldn’t load');
+  const workoutTime = within(screen.getByRole('region', { name: 'Workout Time (Minutes)' }));
+  expect(workoutTime.getByText('Workout time unavailable.')).toBeInTheDocument();
   expect(screen.queryByRole('list', { name: 'Daily logins this week' })).not.toBeInTheDocument();
   expect(screen.getAllByText('Unavailable')).toHaveLength(4);
   const retry = screen.getByRole('button', { name: 'Retry' });
@@ -275,9 +277,11 @@ test('handles backend errors and retries without fabricated zero metrics', async
   fireEvent.click(retry);
   expect(retry).toHaveFocus();
   expect(retry).toHaveAttribute('aria-disabled', 'true');
+  expect(workoutTime.getByText('Loading workout time…')).toBeInTheDocument();
   fireEvent.click(retry);
   finishRetry(data);
   expect(await screen.findByRole('heading', { name: /Welcome Back, Alex/ })).toHaveFocus();
+  expect(workoutTime.getByRole('img', { name: /Workout minutes this week/ })).toBeInTheDocument();
   expect(screen.getByText('Dashboard updated.')).toHaveAttribute('role', 'status');
   expect(getDashboard).toHaveBeenCalledTimes(2);
 });

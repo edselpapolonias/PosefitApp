@@ -4,6 +4,7 @@
       "issueId": "squat:insufficient-depth",
       "label": "Incomplete Squat Depth",
       "advice": "Reach the required bottom position before returning to standing.",
+      "coachingCue": "Watch where the demonstrator stops lowering and starts to stand. Use that point as your reference for when to rise.",
       "aliases": [
         "Squat depth too shallow",
         "Not deep enough",
@@ -16,6 +17,7 @@
       "issueId": "squat:excessive-depth",
       "label": "Excessive Squat Depth",
       "advice": "Rise slightly to stay within the required bottom position.",
+      "coachingCue": "Watch where the demonstrator starts to stand. Use that point as your reference for when to stop lowering.",
       "aliases": [
         "Too deep - risk of injury",
         "Slightly too deep"
@@ -33,6 +35,7 @@
       "issueId": "squat:short-hold",
       "label": "Bottom Hold Too Short",
       "advice": "Hold the valid bottom position for at least one second before rising.",
+      "coachingCue": "At the bottom of the squat, count one full second before you start to stand.",
       "aliases": [
         "Hold for one second."
       ]
@@ -59,6 +62,7 @@
       "issueId": "push-up:insufficient-depth",
       "label": "Incomplete Push-up Depth",
       "advice": "Reach the required bottom position before pushing back up.",
+      "coachingCue": "Watch where the demonstrator stops lowering and starts to push up. Use that point as your reference for when to change direction.",
       "aliases": [
         "Incomplete Push Up depth"
       ]
@@ -111,6 +115,7 @@
       "issueId": "lunge:insufficient-depth",
       "label": "Shallow or Unstable Lunge",
       "advice": "Reach a stable valid bottom position before returning to the start.",
+      "coachingCue": "Watch the bottom of the lunge in the demonstration. Use that position as a reference and steady yourself there before returning to the start.",
       "aliases": [
         "Lunge depth was too shallow or unstable"
       ]
@@ -119,6 +124,7 @@
       "issueId": "lunge:excessive-depth",
       "label": "Excessive Lunge Depth",
       "advice": "Reduce your depth to stay in the valid bottom range.",
+      "coachingCue": "Watch where the demonstrator stops lowering. Begin returning to the start at that reference point.",
       "aliases": [
         "Lunge depth was excessive"
       ]
@@ -134,6 +140,8 @@
     {
       "issueId": "lunge:camera-orientation",
       "label": "Camera Orientation Changed",
+      "feedbackCategory": "camera-setup",
+      "coachingCue": "Before your next set, turn sideways to the camera. Check the preview to make sure the camera sees your side as you step forward.",
       "advice": "Maintain a side view so your movement stays visible.",
       "aliases": [
         "Camera orientation became unsuitable during the Lunge"
@@ -142,6 +150,8 @@
     {
       "issueId": "lunge:landmarks-lost",
       "label": "Body Moved Out of View",
+      "feedbackCategory": "camera-setup",
+      "coachingCue": "Move the camera back until your head and both feet stay in the frame at the start and at the deepest point of the lunge.",
       "advice": "Keep the required body landmarks visible throughout the movement.",
       "aliases": [
         "Required landmarks were lost during the Lunge"
@@ -153,6 +163,7 @@
       "issueId": "leg-raise:unstable-raised-position",
       "label": "Raised Position Not Reached",
       "advice": "Reach a stable valid raised position with straight legs.",
+      "coachingCue": "Watch where the demonstrator stops raising their legs. Use that position as a reference and steady your straight legs before lowering.",
       "aliases": [
         "Leg Raise did not reach a stable 30°–60° hip-flexion position"
       ]
@@ -169,6 +180,7 @@
       "issueId": "leg-raise:excessive-elevation",
       "label": "Legs Raised Too High",
       "advice": "Keep the raised position within the required target range.",
+      "coachingCue": "Use the top of the movement in the demonstration as your reference for when to stop raising your legs.",
       "aliases": [
         "Legs were raised above the 60° target range"
       ]
@@ -177,6 +189,7 @@
       "issueId": "leg-raise:short-hold",
       "label": "Raised Hold Too Short",
       "advice": "Hold the valid raised position for at least one second before lowering.",
+      "coachingCue": "At the top of the raise, count one full second before you start lowering your legs.",
       "aliases": [
         "Hold for one second."
       ]
@@ -192,6 +205,8 @@
     {
       "issueId": "leg-raise:camera-orientation",
       "label": "Camera Orientation Changed",
+      "feedbackCategory": "camera-setup",
+      "coachingCue": "Set the camera beside you so the preview shows your body from the side when you lie down.",
       "advice": "Maintain a side view so your movement stays visible.",
       "aliases": [
         "Camera orientation became unsuitable during the Leg Raise"
@@ -200,6 +215,8 @@
     {
       "issueId": "leg-raise:landmarks-lost",
       "label": "Body Moved Out of View",
+      "feedbackCategory": "camera-setup",
+      "coachingCue": "Move the camera back until your head and feet stay in the frame with your legs both lowered and raised.",
       "advice": "Keep the required body landmarks visible throughout the movement.",
       "aliases": [
         "Required landmarks were lost during the Leg Raise"

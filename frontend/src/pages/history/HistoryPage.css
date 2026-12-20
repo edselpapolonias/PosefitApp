@@ -336,10 +336,10 @@
 
 .history-table-controls > span {
   padding: 7px 12px;
-  color: #f45112;
+  color: var(--posefit-action);
   background: #fff2ea;
   border-radius: 10px;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -831,8 +831,8 @@
 
 .history-top-exercises__name > span {
   margin-top: 2px;
-  color: #969ca9;
-  font-size: 8px;
+  color: var(--posefit-secondary-text);
+  font-size: 12px;
 }
 
 .history-top-exercises__bar {

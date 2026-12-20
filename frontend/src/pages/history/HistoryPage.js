@@ -64,6 +64,11 @@ function formatCompletedAt(value) {
   };
 }
 
+function summaryLinkLabel(exerciseName, completedAt) {
+  const when = completedAt.time ? ` from ${completedAt.date} at ${completedAt.time}` : '';
+  return `View Summary for ${exerciseName}${when}`;
+}
+
 function formatConfiguration(session) {
   const configuration = session.configuration || {};
   const sets = Number(configuration.totalSets || configuration.sets || session.setsCompleted);
@@ -127,6 +132,7 @@ function WorkoutRow({ session, historyState }) {
       <td role="cell" className="history-action-cell">
         <Link
           className="history-summary-button"
+          aria-label={summaryLinkLabel(session.exerciseName, completedAt)}
           to={`/history/session/${encodeURIComponent(session.id)}`}
           state={{ history: historyState }}
         >
@@ -316,7 +322,7 @@ function ExerciseSessionRow({ session, exercise, page }) {
       <td role="cell" className="history-duration-cell"><span className="history-mobile-label" aria-hidden="true">Duration</span>{formatSessionDuration(session.duration)}</td>
       <td role="cell" className="history-accuracy-cell"><span className="history-mobile-label" aria-hidden="true">Form accuracy</span>{result ? <div className={`history-accuracy history-accuracy--${result.tone}`}><span style={{ '--history-accuracy': `${result.accuracy * 3.6}deg` }} aria-hidden="true" /><strong>{result.accuracy}%</strong></div> : <span className="history-no-result">—</span>}</td>
       <td role="cell" className="history-result-cell"><span className="history-mobile-label" aria-hidden="true">Result</span>{result ? <span className={`history-result-label history-result-label--${result.tone}`}>{result.label}</span> : <span className="history-result-label">Not scored</span>}</td>
-      <td role="cell" className="history-action-cell"><Link className="history-summary-button" to={`/history/session/${encodeURIComponent(session.id)}`} state={{ backTo: `/history/exercise/${exercise.exercise}`, backLabel: `Back to ${exercise.name} History`, history: { tab: 'exercise', exercisePage: page, selectedExercise: exercise.exercise } }}>View</Link></td>
+      <td role="cell" className="history-action-cell"><Link className="history-summary-button" aria-label={summaryLinkLabel(exercise.name, completedAt)} to={`/history/session/${encodeURIComponent(session.id)}`} state={{ backTo: `/history/exercise/${exercise.exercise}`, backLabel: `Back to ${exercise.name} History`, history: { tab: 'exercise', exercisePage: page, selectedExercise: exercise.exercise } }}>View</Link></td>
     </tr>
   );
 }

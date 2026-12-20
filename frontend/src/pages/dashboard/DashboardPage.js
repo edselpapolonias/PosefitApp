@@ -98,10 +98,10 @@ function SummaryCard({ title, value, unit, icon, tone, note }) {
   </section>;
 }
 
-function WorkoutTime({ data }) {
+function WorkoutTime({ data, error }) {
   const minutes = data?.days.map((day) => day.seconds / 60) || [];
   const ceiling = Math.max(60, Math.ceil(Math.max(0, ...minutes) / 15) * 15);
-  return <section className="dashboard-panel dashboard-time" aria-labelledby="workout-time-title">
+  return <section className="dashboard-panel dashboard-time" aria-labelledby="workout-time-title" aria-busy={!data && !error}>
     <header><h2 id="workout-time-title">Workout Time (Minutes)</h2><span className="dashboard-period">This Week</span></header>
     {data ? <>
       <div className="dashboard-chart" role="img" aria-label={`Workout minutes this week: ${data.days.map((day, index) => `${DAY_NAMES[index]} ${formatNumber(day.seconds / 60)}`).join(', ')}`}>
@@ -115,7 +115,7 @@ function WorkoutTime({ data }) {
         </div>
       </div>
       <p className="dashboard-insight"><i className="fa-regular fa-clock" aria-hidden="true" /><span>{data.workoutsCompleted ? <>Daily average this week <strong>{formatNumber(data.totalSeconds / 60 / 7)} min</strong></> : 'No workout time recorded this week.'}</span></p>
-    </> : <div className="dashboard-loading-area">Workout time will appear here.</div>}
+    </> : <div className="dashboard-loading-area">{error ? 'Workout time unavailable.' : 'Loading workout time…'}</div>}
   </section>;
 }
 
@@ -396,7 +396,7 @@ export default function DashboardPage() {
             <SummaryCard title="Current Login Streak" icon="fa-calendar-days" tone="blue" value={data ? data.currentStreak : '—'} unit={data ? 'days' : ''} note={data ? 'Consecutive login days' : pending} />
             <SummaryCard title="Average Accuracy" icon="fa-bullseye" tone="purple" value={data?.averageAccuracy != null ? formatNumber(data.averageAccuracy) : '—'} unit={data?.averageAccuracy != null ? '%' : ''} note={data ? (data.averageAccuracy == null ? 'No accuracy data this week' : 'This week · Excludes plank') : pending} />
           </div>
-          <div className="dashboard-analytics"><WorkoutTime data={data} /><LoginStreak data={data} error={error} /></div>
+          <div className="dashboard-analytics"><WorkoutTime data={data} error={!retrying && error} /><LoginStreak data={data} error={error} /></div>
           <RecentWorkouts sessions={data?.recentWorkouts} loading={!data && !error} error={error} />
         </div>
         {!firstWorkout && <section className="dashboard-help"><div><h2>Train on your own</h2><p>Set up a single exercise outside your plan.</p><Link to="/exercises">Browse exercises <i className="fa-solid fa-arrow-right" aria-hidden="true" /></Link></div></section>}
