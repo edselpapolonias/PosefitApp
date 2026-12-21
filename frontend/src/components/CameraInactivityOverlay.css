@@ -4,115 +4,90 @@
 }
 
 .camera-inactivity {
-  position: absolute;
-  inset: 0;
-  z-index: 40;
   font-family: 'Poppins', sans-serif;
 }
 
-.camera-session__status--cancelled {
-  color: #b42318;
-  background: #fff1ef;
-  border-color: #f4c7c2;
-}
-
 .camera-inactivity--warning {
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding: 18px;
-  pointer-events: none;
-  background: linear-gradient(180deg, transparent 35%, rgba(10, 15, 25, .56));
-}
-
-.camera-inactivity__warning-card {
-  width: min(610px, 100%);
+  min-width: 0;
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 15px;
-  padding: 15px 17px;
-  color: #fff;
-  background: rgba(24, 30, 42, .94);
-  border: 1px solid rgba(255, 139, 79, .62);
-  border-radius: 16px;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, .28);
-  backdrop-filter: blur(10px);
+  gap: 6px 12px;
+  padding: 10px 12px;
+  color: #4c3113;
+  background: #fff7e5;
+  border: 1px solid #e3c27d;
+  border-radius: 10px;
 }
 
-.camera-inactivity__warning-icon,
-.camera-inactivity__cancelled-icon {
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  color: #fff;
-  background: linear-gradient(145deg, #ff7a31, #ee4e10);
-  box-shadow: 0 8px 20px rgba(238, 78, 16, .28);
+.camera-inactivity__warning-copy strong {
+  font-size: 17px;
+  line-height: 1.3;
 }
 
-.camera-inactivity__warning-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 13px;
-  font-size: 19px;
-}
-
-.camera-inactivity__eyebrow {
-  margin: 0 0 3px;
-  color: #ffad82;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 1.15px;
-  text-transform: uppercase;
-}
-
-.camera-inactivity__warning-copy h2 {
-  margin: 0;
-  color: #fff;
-  font-size: 14px;
+.camera-inactivity__warning-copy p {
+  margin: 3px 0 0;
+  font-size: 13px;
   line-height: 1.35;
 }
 
-.camera-inactivity__warning-copy > p:last-child {
-  margin: 3px 0 0;
-  color: #ccd2dc;
-  font-size: 10px;
-  line-height: 1.4;
-}
-
 .camera-inactivity__countdown {
-  min-width: 82px;
-  text-align: center;
+  text-align: end;
 }
 
 .camera-inactivity__countdown time {
   display: block;
-  color: #ff8a4c;
-  font-size: clamp(27px, 4vw, 38px);
-  font-weight: 800;
+  font-size: 24px;
+  font-weight: 750;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -1.5px;
-  line-height: 1;
+  line-height: 1.1;
 }
 
 .camera-inactivity__countdown span {
-  display: block;
-  margin-top: 4px;
-  color: #c9d0da;
-  font-size: 8px;
-  font-weight: 600;
-  text-transform: uppercase;
+  font-size: 12px;
+}
+
+.camera-inactivity .camera-inactivity__save {
+  grid-column: 1 / -1;
+  justify-self: start;
+  min-height: 36px;
+  padding: 6px 11px;
+  color: #fff;
+  background: #754800;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.camera-inactivity .camera-inactivity__save:hover,
+.camera-inactivity .camera-inactivity__save:focus-visible {
+  background: #583500;
+}
+
+.camera-inactivity .camera-inactivity__save:focus-visible {
+  outline: 2px solid #583500;
+  outline-offset: 2px;
+}
+
+.camera-inactivity__cancelled-icon {
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: #b74114;
 }
 
 .camera-inactivity--cancelled {
+  height: 100vh;
+  height: 100dvh;
   display: grid;
-  place-items: center;
+  place-items: safe center;
   padding: 20px;
   overflow: auto;
   color: #fff;
   text-align: center;
-  background: rgba(12, 17, 27, .91);
-  backdrop-filter: blur(8px);
+  background: #131a25;
 }
 
 .camera-inactivity__cancelled-card {
@@ -132,17 +107,17 @@
   font-size: 26px;
 }
 
-.camera-inactivity__cancelled-card h2 {
+.camera-inactivity__cancelled-card h1 {
   margin: 0 0 12px;
   color: #fff;
   font-size: clamp(21px, 4vw, 27px);
   line-height: 1.25;
 }
 
-.camera-inactivity__cancelled-card > p:not(.camera-inactivity__eyebrow) {
+.camera-inactivity__cancelled-card > p {
   margin: 7px 0;
   color: #d2d7e0;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.6;
 }
 
@@ -173,34 +148,4 @@
 .camera-inactivity__cancelled-card button:focus-visible {
   outline: 3px solid rgba(255, 138, 76, .4);
   outline-offset: 3px;
-}
-
-@media (max-width: 620px) {
-  .camera-inactivity--warning {
-    padding: 10px;
-  }
-
-  .camera-inactivity__warning-card {
-    grid-template-columns: auto 1fr;
-    gap: 10px 12px;
-    padding: 12px;
-  }
-
-  .camera-inactivity__countdown {
-    grid-column: 1 / -1;
-    display: flex;
-    align-items: baseline;
-    justify-content: center;
-    gap: 8px;
-    padding-top: 8px;
-    border-top: 1px solid rgba(255, 255, 255, .12);
-  }
-
-  .camera-inactivity__countdown span {
-    margin: 0;
-  }
-
-  .camera-inactivity__cancelled-card {
-    padding: 24px 18px;
-  }
 }

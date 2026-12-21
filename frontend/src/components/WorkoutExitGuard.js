@@ -43,10 +43,10 @@ export default function WorkoutExitGuard({ hasProgress, onSave }) {
       onCancel={(event) => { event.preventDefault(); blocker.reset(); }}
     >
       <h2 id={titleId}>Leave this workout?</h2>
-      <p id={descriptionId}>You’ve recorded progress in this session. You can keep exercising or save what you’ve done so far.</p>
+      <p id={descriptionId}>Review your results to save this session, or discard it to leave without saving.</p>
       <div className="workout-exit-dialog__actions">
         <button type="button" onClick={() => blocker.reset()}>Keep exercising</button>
-        <button type="button" className="workout-exit-dialog__save" onClick={() => { blocker.reset(); onSave(); }}>End and save</button>
+        <button type="button" className="workout-exit-dialog__save" onClick={() => { blocker.reset(); onSave(); }}>End and review results</button>
         <button type="button" className="workout-exit-dialog__discard" onClick={() => blocker.proceed()}>Discard session</button>
       </div>
     </dialog>,

@@ -235,7 +235,7 @@ function ProgressComparisonCard({ comparison, loading, exerciseId, exerciseName,
   );
 }
 
-function SessionSaveNotice({ status, historySessionId, completed, isPlanSet, pendingInPlan, onRetry }) {
+function SessionSaveNotice({ status, historySessionId, completed, isPlanSet, pendingInPlan, endedForInactivity, onRetry }) {
   const messageRef = useRef(null);
   const inHistory = status === 'saved' && completed && !isPlanSet;
   const isSaving = status === 'saving';
@@ -266,6 +266,7 @@ function SessionSaveNotice({ status, historySessionId, completed, isPlanSet, pen
         <i className={`fa-solid ${isSaving ? 'fa-clock' : failed ? 'fa-circle-exclamation' : 'fa-circle-check'}`} aria-hidden="true" />
         <div>
           <strong>{title}</strong>
+          {endedForInactivity && <p>This session ended because the camera was inactive.</p>}
           {detail && <p>{detail}</p>}
         </div>
       </div>
@@ -514,6 +515,7 @@ export default function SessionSummaryPage() {
           completed={completed}
           isPlanSet={Boolean(workoutContext)}
           pendingInPlan={currentSave?.pendingInPlan}
+          endedForInactivity={location.state?.endedForInactivity}
           onRetry={() => {
             setHistorySave(null);
             setSaveAttempt((attempt) => attempt + 1);

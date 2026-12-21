@@ -40,7 +40,7 @@ test('keeps the session, saves through the existing action, or proceeds with dis
   expect(onSave).not.toHaveBeenCalled();
   expect(proceed).not.toHaveBeenCalled();
 
-  fireEvent.click(screen.getByRole('button', { name: 'End and save' }));
+  fireEvent.click(screen.getByRole('button', { name: 'End and review results' }));
   expect(reset).toHaveBeenCalledTimes(2);
   expect(onSave).toHaveBeenCalledTimes(1);
 

@@ -18,7 +18,11 @@ import { speak } from '../../../utils/speechFeedback';
 import './SquatCameraPage.css';
 import './LungeCameraPage.css';
 import { resolveWorkoutContext } from '../../../services/workoutDaySessionService';
-import CameraInactivityOverlay from '../../../components/CameraInactivityOverlay';
+import CameraInactivityOverlay, { CameraCancelledSession } from '../../../components/CameraInactivityOverlay';
+import CameraSessionAction from '../../../components/CameraSessionAction';
+import CameraVoiceToggle from '../../../components/CameraVoiceToggle';
+import CameraCoachingCue from '../../../components/CameraCoachingCue';
+import CameraWorkoutStrip, { CameraRestOverlay, CameraSetupGuide, CameraWorkoutAnnouncement } from '../../../components/CameraWorkoutStrip';
 import useCameraInactivity from '../../../hooks/useCameraInactivity';
 import ExerciseReadinessButton, { describeExerciseStartError } from '../../../components/ExerciseReadinessCheck';
 import WorkoutExitGuard from '../../../components/WorkoutExitGuard';
@@ -85,7 +89,6 @@ export default function LungeCameraPage() {
   const [started, setStarted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [cameraError, setCameraError] = useState('');
-  const [muted, setMuted] = useState(false);
   const [sessionTime, setSessionTime] = useState(0);
   const [currentSet, setCurrentSet] = useState(1);
   const [setCompletedReps, setSetCompletedReps] = useState(0);
@@ -137,6 +140,7 @@ export default function LungeCameraPage() {
     clearInterval(timerRef.current);
     clearInterval(restRef.current);
     clearTimeout(completionRef.current);
+    completionRef.current = null;
     if (cameraRef.current) {
       const camera = cameraRef.current;
       cameraRef.current = null;
@@ -151,28 +155,10 @@ export default function LungeCameraPage() {
     clearCanvas();
   }, [clearCanvas]);
 
-  const cancelForInactivity = useCallback(() => {
+  const finish = useCallback((requestedStatus = 'ended', { endedForInactivity = false } = {}) => {
     if (finishingRef.current) return;
     finishingRef.current = true;
-    stopResources();
-    setResting(false);
-    setStarted(false);
-  }, [stopResources]);
-
-  const {
-    isWarningVisible: inactivityWarningVisible,
-    isCancelled: inactivityCancelled,
-    remainingSeconds: inactivityRemainingSeconds,
-    reportPersonDetection,
-  } = useCameraInactivity({
-    enabled: started && !resting && !complete,
-    onTimeout: cancelForInactivity,
-    videoRef,
-  });
-
-  const finish = useCallback((status = 'ended') => {
-    if (finishingRef.current) return;
-    finishingRef.current = true;
+    const status = completionRef.current !== null ? 'completed' : requestedStatus;
     if (status !== 'completed') {
       const open = finalizeLungeCycle(cycleRef.current);
       if (open) {
@@ -210,8 +196,39 @@ export default function LungeCameraPage() {
       analysis: { repAngles: [...anglesRef.current], badReps: [...incorrectRef.current], perLegCounts: { ...perLegRepsRef.current }, targetKneeAngle: LUNGE_DEPTH.target, acceptedDepth: [LUNGE_DEPTH.goodMin, LUNGE_DEPTH.goodMax] },
       workoutContext,
     }));
-    navigate('/session-summary', { replace: true, state: { sessionResult } });
+    navigate('/session-summary', { replace: true, state: { sessionResult, endedForInactivity: endedForInactivity && status === 'ended' } });
   }, [navigate, prescribedRepsTotal, requiresPerLeg, restSeconds, sessionTime, stopResources, targetReps, targetSets, workoutContext]);
+
+  const hasProgress = useCallback(() => (
+    correctRef.current > 0 || incorrectRef.current.length > 0 || cycleRef.current.attemptStarted
+  ), []);
+
+  const endSession = useCallback(() => finish(), [finish]);
+
+  const cancelForInactivity = useCallback(() => {
+    if (finishingRef.current) return;
+    if (hasProgress()) {
+      finish('ended', { endedForInactivity: true });
+      return;
+    }
+    finishingRef.current = true;
+    stopResources();
+    setResting(false);
+    setStarted(false);
+  }, [finish, hasProgress, stopResources]);
+
+  const {
+    isWarningVisible: inactivityWarningVisible,
+    isCancelled: inactivityCancelled,
+    isCameraInterrupted,
+    isCameraRecovering,
+    remainingSeconds: inactivityRemainingSeconds,
+    reportPersonDetection,
+  } = useCameraInactivity({
+    enabled: started && !resting && !complete,
+    onTimeout: cancelForInactivity,
+    videoRef,
+  });
 
   const completeSet = useCallback(() => {
     if (completingRef.current) return;
@@ -383,16 +400,15 @@ export default function LungeCameraPage() {
   }, [onResults, resetCycle, stopResources]);
 
   useLayoutEffect(() => () => stopResources(), [stopResources]);
-  const hasProgress = useCallback(() => (
-    correctRef.current > 0 || incorrectRef.current.length > 0 || cycleRef.current.attemptStarted
-  ), []);
 
   if (!hasConfig) return <div className="camera-session camera-session--lunge camera-session--configuration-error"><header className="camera-session__header"><button className="camera-session__back" type="button" onClick={() => navigate('/exercises/lunge')}><i className="fa-solid fa-arrow-left" />Back to configuration</button><div className="camera-session__brand">POSE<span>FIT</span></div></header><main className="camera-configuration-error"><span className="camera-configuration-error__icon"><i className="fa-solid fa-sliders" /></span><h1>Workout configuration required</h1><p>Choose your reps, sets, and rest time before starting.</p><button type="button" onClick={() => navigate('/exercises/lunge')}>Configure Lunge</button></main></div>;
 
-  const color = LUNGE_CLASS_COLORS[classification];
+  const trackingInterrupted = isCameraInterrupted || isCameraRecovering || inactivityWarningVisible;
+  const isTracking = started && !resting && !complete && !trackingInterrupted
+    && position === 'ready';
   const sessionAccuracy = accuracy(correctRef.current, incorrectCount);
-  const status = inactivityCancelled ? 'Cancelled' : complete ? 'Complete' : resting ? 'Resting' : !started ? 'Ready' : position === 'ready' ? 'Tracking' : 'Positioning';
-  const tone = inactivityCancelled ? 'cancelled' : complete ? 'complete' : resting ? 'resting' : position === 'ready' ? 'active' : 'waiting';
+  const status = isCameraInterrupted ? 'Camera interrupted' : trackingInterrupted ? 'Tracking paused' : complete ? 'Complete' : resting ? 'Resting' : !started ? 'Ready' : position === 'ready' ? 'Tracking' : 'Positioning';
+  const tone = complete ? 'complete' : resting ? 'resting' : isTracking ? 'active' : 'waiting';
   const displayedSet = workoutContext?.currentSet || currentSet;
   const displayedTotalSets = workoutContext?.totalSets || targetSets;
   const completedTargetReps = requiresPerLeg
@@ -400,46 +416,114 @@ export default function LungeCameraPage() {
     : setCompletedReps;
   const backPath = workoutContext?.detailsRoute || '/exercises/lunge';
   const handleBack = () => navigate(backPath);
+  const targetText = `${targetReps} ${targetReps === 1 ? 'rep' : 'reps'}${requiresPerLeg ? ' each leg' : ''}`;
+  const nextSetText = `Next set ${currentSet + 1} of ${targetSets} · ${targetText}`;
+  const completionTitle = workoutContext ? 'Set complete' : 'Workout complete';
+  const positionGuide = (
+    <>
+      <Guide icon="fa-camera" text="Stand sideways to the camera" />
+      <Guide icon="fa-person" text="Keep your full body visible" />
+      <Guide icon="fa-shoe-prints" text={requiresPerLeg ? `Complete ${targetReps} valid reps on each leg` : 'Step forward with either leg'} />
+    </>
+  );
+
+  if (inactivityCancelled) {
+    return (
+      <CameraCancelledSession
+        isCameraInterrupted={isCameraInterrupted}
+        isWorkoutPlan={Boolean(workoutContext)}
+        onBack={() => navigate(workoutContext?.detailsRoute || '/exercises', { replace: true })}
+      />
+    );
+  }
+
   return (
     <div className={`camera-session camera-session--lunge${started ? '' : ' camera-session--before-start'}`}>
-      {started && <WorkoutExitGuard hasProgress={hasProgress} onSave={() => finish(complete ? 'completed' : 'ended')} />}
-      <header className="camera-session__header"><button className="camera-session__back" type="button" onClick={handleBack}><i className="fa-solid fa-arrow-left" />Back</button><div className="camera-session__title"><span className="camera-session__exercise-icon"><i className="fa-solid fa-person-walking" /></span><span><h1>Lunge</h1><small>{workoutContext ? `${workoutContext.planName} · Week ${workoutContext.week} · Round ${workoutContext.currentRound} · ` : ''}Set {displayedSet} of {displayedTotalSets} · {targetReps} reps{requiresPerLeg ? ' each leg' : ''}</small></span></div><span className={`camera-session__status camera-session__status--${tone}`}><span />{status}</span><div className="camera-session__actions">{started && <button className={`camera-session__voice${muted ? ' camera-session__voice--muted' : ''}`} type="button" onClick={() => setMuted((old) => { mutedRef.current = !old; if (!old) window.speechSynthesis.cancel(); return !old; })}><i className={`fa-solid ${muted ? 'fa-volume-xmark' : 'fa-volume-high'}`} /><span>{muted ? 'Muted' : 'Voice on'}</span></button>}<div className="camera-session__timer"><i className="fa-regular fa-clock" />{formatTime(sessionTime)}</div></div></header>
+      {started && <WorkoutExitGuard hasProgress={hasProgress} onSave={endSession} />}
+      <header className="camera-session__header">
+        <button className="camera-session__back" type="button" onClick={handleBack}><i className="fa-solid fa-arrow-left" />Back</button>
+        <div className="camera-session__title"><span className="camera-session__exercise-icon"><i className="fa-solid fa-person-walking" /></span><span><h1>Lunge</h1><small>{workoutContext ? `${workoutContext.planName} · Week ${workoutContext.week} · Round ${workoutContext.currentRound} · ` : ''}Set {displayedSet} of {displayedTotalSets} · {targetReps} reps{requiresPerLeg ? ' each leg' : ''}</small></span></div>
+        <span className={`camera-session__status camera-session__status--${tone}`}><span />{status}</span>
+        <div className="camera-session__actions">
+          <CameraVoiceToggle
+            started={started}
+            workoutSessionId={workoutContext?.workoutSessionId}
+            mutedRef={mutedRef}
+          />
+          <div className="camera-session__timer"><i className="fa-regular fa-clock" />{formatTime(sessionTime)}</div>
+          {started && <CameraSessionAction isComplete={complete} onEnd={endSession} />}
+        </div>
+      </header>
+      <CameraWorkoutAnnouncement
+        started={started}
+        tracking={isTracking}
+        isCameraInterrupted={isCameraInterrupted}
+        isCameraRecovering={isCameraRecovering}
+        isWarningVisible={inactivityWarningVisible}
+        restMessage={resting ? nextSetText : null}
+        completionMessage={complete ? completionTitle : null}
+      />
+
       <main className="camera-session__workspace" style={styles.workspace}>
         <aside className="camera-session__progress" style={styles.panel}>
-          <Metric label="SET" value={displayedSet} detail={`OF ${displayedTotalSets}`} primary />
-          <div className="camera-session__metric camera-session__metric--primary" style={styles.card}><p style={styles.label}>VALID REPS</p><p style={styles.big}>{requiresPerLeg ? `${perLegReps.left}L · ${perLegReps.right}R` : setCompletedReps}</p><p style={styles.small}>OF {targetReps}{requiresPerLeg ? ' EACH LEG' : ''}</p><div className="camera-session__progress-track"><span style={{ width: `${Math.min(completedTargetReps / prescribedRepsTotal * 100, 100)}%` }} /></div></div>
-          <Metric label="TOTAL VALID" value={totalCompletedReps} /><Metric label={resting ? 'REST LEFT' : 'REST BETWEEN SETS'} value={formatTime(resting ? restCountdown : restSeconds)} /><Metric label="FORM ACCURACY" value={started ? `${sessionAccuracy}%` : '—'} />
+          <Metric label="TOTAL VALID" value={totalCompletedReps} /><Metric label="FORM ACCURACY" value={started ? `${sessionAccuracy}%` : '—'} />
         </aside>
-        <section className="camera-session__camera" style={styles.camera}>
+        <section className="camera-session__camera" aria-label="Camera preview" style={styles.camera}>
           <video ref={videoRef} style={styles.media} playsInline muted /><canvas ref={canvasRef} style={{ ...styles.media, position: 'absolute', inset: 0 }} />
-          <CameraInactivityOverlay
-            isWarningVisible={inactivityWarningVisible}
-            isCancelled={inactivityCancelled}
-            remainingSeconds={inactivityRemainingSeconds}
-            isWorkoutPlan={Boolean(workoutContext)}
-            onBack={() => navigate(workoutContext?.detailsRoute || '/exercises', { replace: true })}
-          />
-          {resting && <div className="camera-session__rest-overlay"><span className="camera-session__rest-check"><i className="fa-solid fa-check" /></span><p className="camera-session__rest-eyebrow">Set {currentSet} Complete</p><h2>Rest</h2><time>{formatTime(restCountdown)}</time><p>Next: Set {currentSet + 1} of {targetSets}</p></div>}
-          {complete && <div className="camera-session__complete-overlay"><span><i className="fa-solid fa-trophy" /></span><h2>{workoutContext ? 'Set Complete' : 'Workout Complete'}</h2><p>Preparing your session summary…</p></div>}
-          {started && !resting && !complete && position !== 'ready' && <div className="camera-session__readiness"><i className="fa-solid fa-person-circle-question" /><span>{feedback}</span></div>}
-          {started && position === 'ready' && <div className="camera-session__tracking-badge"><span />Body tracking active</div>}
-          {!started && <div className="camera-session__prestart" style={styles.prestart}>{loading ? <div><div style={styles.spinner} /><p>Loading Pose Detection...</p></div> : <div className="camera-session__start-card" style={styles.startCard}><span className="camera-session__start-icon"><i className="fa-solid fa-person-walking" /></span><p className="camera-session__start-eyebrow">PoseFit Live Coaching</p><h2>Ready for Lunges?</h2><div className="camera-session__plan"><span><strong>{targetReps}</strong> reps{requiresPerLeg ? ' each leg' : ''}</span><span><strong>{workoutContext ? `Set ${displayedSet}/${displayedTotalSets}` : targetSets}</strong> {workoutContext ? `round ${workoutContext.currentRound}` : 'sets'}</span><span><strong>{restSeconds}s</strong> rest</span></div><div className="camera-session__position-guide"><Guide icon="fa-camera" text="Stand sideways to the camera" /><Guide icon="fa-person" text="Keep your full body visible" /><Guide icon="fa-shoe-prints" text={requiresPerLeg ? `Complete ${targetReps} valid reps on each leg` : 'Step forward with either leg'} /></div>{cameraError && <p style={{ color: '#ef4444', fontSize: 12 }}>{cameraError}</p>}<ExerciseReadinessButton videoRef={videoRef} exerciseName="Lunge" onReady={startCamera} /></div>}</div>}
+          {resting && <CameraRestOverlay seconds={restCountdown} nextSetText={nextSetText} />}
+
+          {complete && <div className="camera-session__complete-overlay"><span><i className="fa-solid fa-trophy" /></span><h2>{completionTitle}</h2><p>Preparing your session summary…</p></div>}
+          {!started && <div className="camera-session__prestart" style={styles.prestart}>{loading ? <div><div style={styles.spinner} /><p>Loading Pose Detection...</p></div> : <div className="camera-session__start-card" style={styles.startCard}><span className="camera-session__start-icon"><i className="fa-solid fa-person-walking" /></span><p className="camera-session__start-eyebrow">PoseFit Live Coaching</p><h2>Ready for Lunges?</h2><div className="camera-session__plan"><span><strong>{targetReps}</strong> reps{requiresPerLeg ? ' each leg' : ''}</span><span><strong>{workoutContext ? `Set ${displayedSet}/${displayedTotalSets}` : targetSets}</strong> {workoutContext ? `round ${workoutContext.currentRound}` : 'sets'}</span><span><strong>{restSeconds}s</strong> rest</span></div><div className="camera-session__position-guide">{positionGuide}</div>{cameraError && <p style={{ color: '#ef4444', fontSize: 12 }}>{cameraError}</p>}<ExerciseReadinessButton videoRef={videoRef} exerciseName="Lunge" onReady={startCamera} /></div>}</div>}
         </section>
-        <aside className="camera-session__insights" style={styles.panel}><div className="camera-session__insight-card" style={styles.card}><p style={styles.label}>LIVE FEEDBACK</p>{started ? <div className="camera-session__feedback" style={{ ...styles.feedback, color: color.hex, borderColor: color.hex, background: `${color.hex}12` }}><strong>{feedback}</strong><small>{feedbackDetail}</small></div> : <p style={styles.inactive}>Start session to see feedback</p>}</div><div className="camera-session__insight-card" style={styles.card}><p style={styles.label}>LUNGE DEPTH</p><Row label="Working leg" value={frontLeg} /><Row label="Front knee" value={position === 'ready' ? `${kneeAngle}°` : '—'} /><Row label="Target" value="~90°" /></div><div className="camera-session__insight-card camera-session__legend" style={styles.card}><p style={styles.label}>MOVEMENT</p><Row label="Phase" value={phase} /><Row label="Accepted depth" value={`${LUNGE_DEPTH.goodMin}°–${LUNGE_DEPTH.goodMax}°`} /></div>{started && <button className="camera-session__end-button" type="button" onClick={() => finish('ended')}><i className="fa-solid fa-stop" />End Session</button>}</aside>
+
+        {started && (
+          <CameraWorkoutStrip
+            setNumber={displayedSet}
+            totalSets={displayedTotalSets}
+            progress={requiresPerLeg ? (
+              <>
+                <span className="camera-session__leg-progress">Left {perLegReps.left} of {targetReps}</span>
+                <span className="camera-session__leg-progress">Right {perLegReps.right} of {targetReps}</span>
+              </>
+            ) : `${setCompletedReps} of ${targetText}`}
+            percent={Math.min(completedTargetReps / prescribedRepsTotal * 100, 100)}
+          >
+            {!resting && !complete && (trackingInterrupted ? (
+              <CameraInactivityOverlay
+                isCameraInterrupted={isCameraInterrupted}
+                isCameraRecovering={isCameraRecovering}
+                isPersonMissing={position === 'no_person'}
+                isWarningVisible={inactivityWarningVisible}
+                remainingSeconds={inactivityRemainingSeconds}
+                onSave={hasProgress() ? endSession : undefined}
+                onBackToSetup={() => navigate(backPath)}
+              />
+            ) : (
+              <CameraCoachingCue feedback={feedback} detail={feedbackDetail} tone={isTracking ? classification : 'neutral'} />
+            ))}
+          </CameraWorkoutStrip>
+        )}
+        <aside className="camera-session__insights" style={styles.panel}>
+          {started && !complete && <CameraSetupGuide>{positionGuide}</CameraSetupGuide>}
+          <div className="camera-session__insight-card" style={styles.card}><p style={styles.label}>LUNGE DEPTH</p><Row label="Working leg" value={isTracking ? frontLeg : '—'} /><Row label="Front knee" value={isTracking ? `${kneeAngle}°` : '—'} /><Row label="Target" value="~90°" /></div>
+          <div className="camera-session__insight-card camera-session__legend" style={styles.card}><p style={styles.label}>MOVEMENT</p><Row label="Phase" value={isTracking ? phase : '—'} /><Row label="Accepted depth" value={`${LUNGE_DEPTH.goodMin}°–${LUNGE_DEPTH.goodMax}°`} /></div>
+        </aside>
       </main>
     </div>
   );
 }
 
-function Metric({ label, value, detail, primary }) { return <div className={`camera-session__metric${primary ? ' camera-session__metric--primary' : ''}`} style={styles.card}><p style={styles.label}>{label}</p><p style={styles.big}>{value}</p>{detail && <p style={styles.small}>{detail}</p>}</div>; }
+function Metric({ label, value }) {
+  return <div className="camera-session__metric" style={styles.card}><p style={styles.label}>{label}</p><p style={styles.big}>{value}</p></div>;
+}
 function Guide({ icon, text }) { return <div className="camera-session__guide-row"><i className={`fa-solid ${icon}`} /><p>{text}</p></div>; }
 function Row({ label, value }) { return <div style={styles.row}><span>{label}</span><strong>{value}</strong></div>; }
 const styles = {
   workspace: { display: 'grid', gridTemplateColumns: 'minmax(180px,.95fr) minmax(0,3.2fr) minmax(220px,1.05fr)', gap: 16, padding: '14px 18px', alignItems: 'stretch', flex: 1, minHeight: 0, overflow: 'hidden' },
   panel: { display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0, height: '100%', overflow: 'hidden' },
   card: { background: '#fff', border: '1px solid #e6e8e6', borderRadius: 16, padding: 12, textAlign: 'center' },
-  label: { margin: '0 0 4px', color: '#9299a5', fontSize: 10, fontWeight: 700, letterSpacing: 1 }, big: { margin: 0, color: '#f25717', fontSize: '1.7rem', fontWeight: 800 }, small: { margin: '3px 0 0', color: '#667085', fontSize: 11, fontWeight: 600 },
-  camera: { position: 'relative', minWidth: 0, minHeight: 0, height: '100%', overflow: 'hidden', background: '#000', borderRadius: 16 }, media: { width: '100%', height: '100%', display: 'block', objectFit: 'cover' },
+  label: { margin: '0 0 4px', color: '#9299a5', fontSize: 10, fontWeight: 700, letterSpacing: 1 }, big: { margin: 0, color: '#f25717', fontSize: '1.7rem', fontWeight: 800 },
+  camera: { position: 'relative', minWidth: 0, minHeight: 0, height: '100%', overflow: 'hidden', background: '#000', borderRadius: 16 }, media: { width: '100%', height: '100%', display: 'block' },
   prestart: { position: 'absolute', inset: 0, zIndex: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }, startCard: { maxWidth: 370, padding: 32 }, spinner: { width: 46, height: 46, margin: '0 auto 15px', border: '4px solid #e6e8e6', borderTopColor: '#f25717', borderRadius: '50%', animation: 'spin .8s linear infinite' },
-  feedback: { marginTop: 8, padding: 12, display: 'flex', flexDirection: 'column', gap: 5, border: '1px solid', borderRadius: 10, fontSize: 12 }, inactive: { color: '#999', fontSize: 11, fontStyle: 'italic' }, row: { display: 'flex', justifyContent: 'space-between', gap: 10, marginBottom: 8, color: '#667085', fontSize: 11, textTransform: 'capitalize' },
+  row: { display: 'flex', justifyContent: 'space-between', gap: 10, marginBottom: 8, color: '#667085', fontSize: 11, textTransform: 'capitalize' },
 };

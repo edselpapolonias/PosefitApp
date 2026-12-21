@@ -19,7 +19,11 @@ import { speak } from '../../../utils/speechFeedback';
 import './SquatCameraPage.css';
 import './PlankCameraPage.css';
 import { resolveWorkoutContext } from '../../../services/workoutDaySessionService';
-import CameraInactivityOverlay from '../../../components/CameraInactivityOverlay';
+import CameraInactivityOverlay, { CameraCancelledSession } from '../../../components/CameraInactivityOverlay';
+import CameraSessionAction from '../../../components/CameraSessionAction';
+import CameraVoiceToggle from '../../../components/CameraVoiceToggle';
+import CameraCoachingCue from '../../../components/CameraCoachingCue';
+import CameraWorkoutStrip, { CameraRestOverlay, CameraSetupGuide, CameraWorkoutAnnouncement } from '../../../components/CameraWorkoutStrip';
 import useCameraInactivity from '../../../hooks/useCameraInactivity';
 import ExerciseReadinessButton, { describeExerciseStartError } from '../../../components/ExerciseReadinessCheck';
 import WorkoutExitGuard from '../../../components/WorkoutExitGuard';
@@ -91,7 +95,6 @@ export default function PlankCameraPage() {
 
   const [isStarted, setIsStarted] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [voiceMuted, setVoiceMuted] = useState(false);
   const [cameraError, setCameraError] = useState('');
   const [sessionTime, setSessionTime] = useState(0);
   const [currentSet, setCurrentSet] = useState(1);
@@ -177,9 +180,10 @@ export default function PlankCameraPage() {
     return () => clearInterval(sessionTimerRef.current);
   }, [isStarted]);
 
-  const finishSession = useCallback((status = 'ended') => {
+  const finishSession = useCallback((requestedStatus = 'ended', { endedForInactivity = false } = {}) => {
     if (isFinishingRef.current) return;
     isFinishingRef.current = true;
+    const status = completionTimeoutRef.current !== null ? 'completed' : requestedStatus;
     stopResources();
 
     const currentSetAlreadySaved = setResultsRef.current.some((result) => result.setNum === currentSetRef.current);
@@ -228,20 +232,30 @@ export default function PlankCameraPage() {
       workoutContext,
     }));
 
-    navigate('/session-summary', { replace: true, state: { sessionResult } });
+    navigate('/session-summary', { replace: true, state: { sessionResult, endedForInactivity: endedForInactivity && status === 'ended' } });
   }, [holdTimeSetting, navigate, restTimeSetting, sessionTime, stopResources, totalSets, workoutContext]);
+
+  const hasProgress = useCallback(() => totalEvaluatedMsRef.current > 0, []);
+
+  const endSession = useCallback(() => finishSession(), [finishSession]);
 
   const cancelForInactivity = useCallback(() => {
     if (isFinishingRef.current) return;
+    if (hasProgress()) {
+      finishSession('ended', { endedForInactivity: true });
+      return;
+    }
     isFinishingRef.current = true;
     stopResources();
     setIsResting(false);
     setIsStarted(false);
-  }, [stopResources]);
+  }, [finishSession, hasProgress, stopResources]);
 
   const {
     isWarningVisible: inactivityWarningVisible,
     isCancelled: inactivityCancelled,
+    isCameraInterrupted,
+    isCameraRecovering,
     remainingSeconds: inactivityRemainingSeconds,
     reportPersonDetection,
   } = useCameraInactivity({
@@ -544,9 +558,6 @@ export default function PlankCameraPage() {
     }
   }, [clearCanvas, onResults, resetSetTracking, stopResources]);
 
-  const stopSession = useCallback(() => finishSession('ended'), [finishSession]);
-  const hasProgress = useCallback(() => totalEvaluatedMsRef.current > 0, []);
-
   useLayoutEffect(() => () => stopResources(), [stopResources]);
 
   if (!hasWorkoutConfig) {
@@ -569,9 +580,14 @@ export default function PlankCameraPage() {
     );
   }
 
+  const trackingInterrupted = isCameraInterrupted || isCameraRecovering || inactivityWarningVisible;
+  const isTracking = isStarted && !isResting && !workoutComplete && !trackingInterrupted
+    && sessionPhase === PLANK_SESSION_STATES.PLANK_ACTIVE;
   const currentColor = PLANK_CLASS_COLORS[classification];
-  const sessionStatus = inactivityCancelled
-    ? 'Cancelled'
+  const sessionStatus = isCameraInterrupted
+    ? 'Camera interrupted'
+    : trackingInterrupted
+    ? 'Tracking paused'
     : workoutComplete || sessionPhase === PLANK_SESSION_STATES.SESSION_COMPLETE
     ? 'Complete'
     : isResting || sessionPhase === PLANK_SESSION_STATES.RESTING
@@ -583,27 +599,56 @@ export default function PlankCameraPage() {
           : sessionPhase === PLANK_SESSION_STATES.PLANK_ACTIVE
             ? classification === 'good' ? 'Valid Hold' : 'Adjust Form'
             : 'Waiting for Position';
-  const statusTone = inactivityCancelled
-    ? 'cancelled'
-    : workoutComplete
+  const statusTone = workoutComplete
     ? 'complete'
     : isResting
       ? 'resting'
-      : isStarted && sessionPhase === PLANK_SESSION_STATES.PLANK_ACTIVE && classification === 'good'
+      : isTracking && classification === 'good'
         ? 'active'
       : 'waiting';
   const displayedSet = workoutContext?.currentSet || currentSet;
   const displayedTotalSets = workoutContext?.totalSets || totalSets;
   const backPath = workoutContext?.detailsRoute || '/exercises/plank';
-  const feedbackColor = sessionPhase === PLANK_SESSION_STATES.PLANK_ACTIVE
-    ? currentColor.hex
-    : sessionPhase === PLANK_SESSION_STATES.VALIDATING_POSITION
-      ? '#9635e8'
-      : '#f59e0b';
+
+  const targetText = `${holdTimeSetting}s hold`;
+  const nextSetText = `Next set ${currentSet + 1} of ${totalSets} · ${targetText}`;
+  const completionTitle = workoutContext ? 'Set complete' : 'Workout complete';
+  const positionGuide = (
+    <>
+      <div className="camera-session__guide-row" style={plankStyles.guideRow}>
+        <i className="fa-solid fa-camera" aria-hidden="true" />
+        <p style={plankStyles.guideText}>Position the camera at your <strong>side</strong></p>
+      </div>
+      <div className="camera-session__guide-row" style={plankStyles.guideRow}>
+        <i className="fa-solid fa-ruler-horizontal" aria-hidden="true" />
+        <p style={plankStyles.guideText}>Keep your <strong>full body</strong> inside the frame</p>
+      </div>
+      <div className="camera-session__guide-row" style={plankStyles.guideRow}>
+        <i className="fa-solid fa-person" aria-hidden="true" />
+        <p style={plankStyles.guideText}>Align shoulders, hips, and ankles</p>
+      </div>
+      <div className="camera-session__guide-row" style={plankStyles.guideRow}>
+        <i className="fa-regular fa-lightbulb" aria-hidden="true" />
+        <p style={plankStyles.guideText}>Use good lighting and a clear background</p>
+      </div>
+    </>
+  );
+  const formTone = classification === 'low' ? 'bad' : classification === 'high' ? 'adjust' : classification;
+  const holdStatus = isTracking && classification === 'good' ? 'Counting' : 'Hold paused';
+
+  if (inactivityCancelled) {
+    return (
+      <CameraCancelledSession
+        isCameraInterrupted={isCameraInterrupted}
+        isWorkoutPlan={Boolean(workoutContext)}
+        onBack={() => navigate(workoutContext?.detailsRoute || '/exercises', { replace: true })}
+      />
+    );
+  }
 
   return (
     <div className={`camera-session camera-session--plank${isStarted ? '' : ' camera-session--before-start'}`}>
-      {isStarted && <WorkoutExitGuard hasProgress={hasProgress} onSave={workoutComplete ? () => finishSession('completed') : stopSession} />}
+      {isStarted && <WorkoutExitGuard hasProgress={hasProgress} onSave={endSession} />}
       <header className="camera-session__header">
         <button className="camera-session__back" type="button" onClick={() => navigate(backPath)}>
           <i className="fa-solid fa-arrow-left" aria-hidden="true" />
@@ -624,102 +669,55 @@ export default function PlankCameraPage() {
         </span>
 
         <div className="camera-session__actions">
-          {isStarted && (
-            <button
-              className={`camera-session__voice${voiceMuted ? ' camera-session__voice--muted' : ''}`}
-              type="button"
-              onClick={() => {
-                setVoiceMuted((previous) => {
-                  const next = !previous;
-                  voiceMutedRef.current = next;
-                  if (next) window.speechSynthesis.cancel();
-                  return next;
-                });
-              }}
-              title={voiceMuted ? 'Unmute voice coaching' : 'Mute voice coaching'}
-            >
-              <i className={`fa-solid ${voiceMuted ? 'fa-volume-xmark' : 'fa-volume-high'}`} aria-hidden="true" />
-              <span>{voiceMuted ? 'Muted' : 'Voice on'}</span>
-            </button>
-          )}
+          <CameraVoiceToggle
+            started={isStarted}
+            workoutSessionId={workoutContext?.workoutSessionId}
+            mutedRef={voiceMutedRef}
+          />
           <div className="camera-session__timer" aria-label={`Elapsed time ${formatTime(sessionTime)}`}>
             <i className="fa-regular fa-clock" aria-hidden="true" />
             {formatTime(sessionTime)}
           </div>
+          {isStarted && <CameraSessionAction isComplete={workoutComplete} onEnd={endSession} />}
         </div>
       </header>
 
+      <CameraWorkoutAnnouncement
+        started={isStarted}
+        tracking={isTracking}
+        isCameraInterrupted={isCameraInterrupted}
+        isCameraRecovering={isCameraRecovering}
+        isWarningVisible={inactivityWarningVisible}
+        restMessage={isResting ? nextSetText : null}
+        completionMessage={workoutComplete ? completionTitle : null}
+      />
+
       <main className="camera-session__workspace" style={plankStyles.cameraWrapper}>
         <aside className="camera-session__progress" style={plankStyles.sidePanel}>
-          <div className="camera-session__metric camera-session__metric--primary" style={plankStyles.panelCard}>
-            <p style={plankStyles.panelLabel}>SET</p>
-            <p style={plankStyles.panelBigValue}>{displayedSet}</p>
-            <p style={plankStyles.panelSmallValue}>OF {displayedTotalSets}</p>
-          </div>
-          <div className="camera-session__metric camera-session__metric--primary" style={plankStyles.panelCard}>
-            <p style={plankStyles.panelLabel}>VALID HOLD</p>
-            <p style={plankStyles.panelBigValue}>{formatTime(currentHoldSeconds)}</p>
-            <p style={plankStyles.panelSmallValue}>OF {formatTime(holdTimeSetting)}</p>
-            <div className="camera-session__progress-track" aria-hidden="true">
-              <span style={{ width: `${Math.min((currentHoldSeconds / holdTimeSetting) * 100, 100)}%` }} />
-            </div>
-          </div>
           <div className="camera-session__metric" style={plankStyles.panelCard}>
             <p style={plankStyles.panelLabel}>TOTAL HOLD</p>
             <p style={plankStyles.panelBigValue}>{formatTime(totalHoldSeconds)}</p>
           </div>
           <div className="camera-session__metric" style={plankStyles.panelCard}>
-            <p style={plankStyles.panelLabel}>{isResting ? 'REST LEFT' : 'REST BETWEEN SETS'}</p>
-            <p style={plankStyles.panelBigValue}>{formatTime(isResting ? restCountdown : restTimeSetting)}</p>
-          </div>
-          <div className="camera-session__metric" style={plankStyles.panelCard}>
             <p style={plankStyles.panelLabel}>FORM ACCURACY</p>
-            <p style={{ ...plankStyles.statusValue, color: isStarted ? currentColor.hex : '#94a3b8' }}>
+            <p style={{ ...plankStyles.statusValue, color: isTracking ? currentColor.hex : 'var(--posefit-secondary-text)' }}>
               {isStarted ? `${formAccuracy}%` : '—'}
             </p>
           </div>
         </aside>
 
-        <section className="camera-session__camera" style={plankStyles.cameraBox}>
+        <section className="camera-session__camera" aria-label="Camera preview" style={plankStyles.cameraBox}>
           <video ref={videoRef} style={plankStyles.video} playsInline muted />
           <canvas ref={canvasRef} style={plankStyles.canvas} />
 
-          <CameraInactivityOverlay
-            isWarningVisible={inactivityWarningVisible}
-            isCancelled={inactivityCancelled}
-            remainingSeconds={inactivityRemainingSeconds}
-            isWorkoutPlan={Boolean(workoutContext)}
-            onBack={() => navigate(workoutContext?.detailsRoute || '/exercises', { replace: true })}
-          />
-
-          {isResting && (
-            <div className="camera-session__rest-overlay">
-              <span className="camera-session__rest-check" aria-hidden="true"><i className="fa-solid fa-check" /></span>
-              <p className="camera-session__rest-eyebrow">Set {currentSet} Complete</p>
-              <h2>Rest</h2>
-              <time>{formatTime(restCountdown)}</time>
-              <p>Next: Set {currentSet + 1} of {totalSets}</p>
-            </div>
-          )}
+          {isResting && <CameraRestOverlay seconds={restCountdown} nextSetText={nextSetText} />}
 
           {workoutComplete && (
             <div className="camera-session__complete-overlay">
               <span aria-hidden="true"><i className="fa-solid fa-trophy" /></span>
-              <h2>{workoutContext ? 'Set Complete' : 'Workout Complete'}</h2>
+              <h2>{completionTitle}</h2>
               <p>Great work. Preparing your session summary…</p>
             </div>
-          )}
-
-          {isStarted && !isResting && !workoutComplete && positionStatus !== 'active' && (
-            <div className={`camera-session__readiness camera-session__readiness--${positionStatus}`}>
-              <i className={`fa-solid ${positionStatus === 'no_person' || positionStatus === 'full_body_required'
-                ? 'fa-person-circle-question'
-                : positionStatus === 'turn_sideways' ? 'fa-rotate' : 'fa-stopwatch'}`} aria-hidden="true" />
-              <span>{feedback}</span>
-            </div>
-          )}
-          {isStarted && sessionPhase === PLANK_SESSION_STATES.PLANK_ACTIVE && (
-            <div className="camera-session__tracking-badge"><span aria-hidden="true" />Body tracking active</div>
           )}
 
           {!isStarted && (
@@ -741,22 +739,7 @@ export default function PlankCameraPage() {
                     <span><strong>{restTimeSetting}s</strong> rest</span>
                   </div>
                   <div className="camera-session__position-guide" style={plankStyles.positionGuide}>
-                    <div className="camera-session__guide-row" style={plankStyles.guideRow}>
-                      <i className="fa-solid fa-camera" aria-hidden="true" />
-                      <p style={plankStyles.guideText}>Position the camera at your <strong>side</strong></p>
-                    </div>
-                    <div className="camera-session__guide-row" style={plankStyles.guideRow}>
-                      <i className="fa-solid fa-ruler-horizontal" aria-hidden="true" />
-                      <p style={plankStyles.guideText}>Keep your <strong>full body</strong> inside the frame</p>
-                    </div>
-                    <div className="camera-session__guide-row" style={plankStyles.guideRow}>
-                      <i className="fa-solid fa-person" aria-hidden="true" />
-                      <p style={plankStyles.guideText}>Align shoulders, hips, and ankles</p>
-                    </div>
-                    <div className="camera-session__guide-row" style={plankStyles.guideRow}>
-                      <i className="fa-regular fa-lightbulb" aria-hidden="true" />
-                      <p style={plankStyles.guideText}>Use good lighting and a clear background</p>
-                    </div>
+                    {positionGuide}
                   </div>
                   {cameraError && <p style={plankStyles.cameraError}>{cameraError}</p>}
                   <ExerciseReadinessButton videoRef={videoRef} exerciseName="Plank" onReady={startCamera} />
@@ -766,49 +749,43 @@ export default function PlankCameraPage() {
           )}
         </section>
 
-        <aside className="camera-session__insights" style={plankStyles.sidePanel}>
-          <div className="camera-session__insight-card" style={plankStyles.insightCard}>
-            <p style={plankStyles.panelLabel}>LIVE FEEDBACK</p>
-            {isStarted ? (
-              <div
-                className="camera-session__feedback"
-                aria-live="polite"
-                style={{
-                  ...plankStyles.feedbackBox,
-                  borderColor: feedbackColor,
-                  background: `${feedbackColor}12`,
-                }}
-              >
-                <span style={{ ...plankStyles.feedbackIcon, color: feedbackColor }}>
-                  {sessionPhase === PLANK_SESSION_STATES.VALIDATING_POSITION
-                    ? '…'
-                    : sessionPhase !== PLANK_SESSION_STATES.PLANK_ACTIVE
-                      ? '!'
-                      : classification === 'good' ? '✓' : classification === 'low' ? '↑' : '↓'}
-                </span>
-                <p style={{ ...plankStyles.feedbackTitle, color: feedbackColor }}>{feedback}</p>
-                <p style={plankStyles.feedbackDetail}>{feedbackDetail}</p>
-              </div>
-            ) : <p style={plankStyles.inactiveText}>Start session to see feedback</p>}
-          </div>
+        {isStarted && (
+          <CameraWorkoutStrip
+            setNumber={displayedSet}
+            totalSets={displayedTotalSets}
+            progress={`Counted hold ${currentHoldSeconds} of ${holdTimeSetting} s`}
+            percent={Math.min((currentHoldSeconds / holdTimeSetting) * 100, 100)}
+            holdStatus={!isResting && !workoutComplete ? holdStatus : undefined}
+          >
+            {!isResting && !workoutComplete && (trackingInterrupted ? (
+              <CameraInactivityOverlay
+                isCameraInterrupted={isCameraInterrupted}
+                isCameraRecovering={isCameraRecovering}
+                isPersonMissing={positionStatus === 'no_person'}
+                isWarningVisible={inactivityWarningVisible}
+                remainingSeconds={inactivityRemainingSeconds}
+                onSave={hasProgress() ? endSession : undefined}
+                onBackToSetup={() => navigate(backPath)}
+              />
+            ) : (
+              <CameraCoachingCue feedback={feedback} detail={feedbackDetail} tone={isTracking ? formTone : 'neutral'} />
+            ))}
+          </CameraWorkoutStrip>
+        )}
 
+        <aside className="camera-session__insights" style={plankStyles.sidePanel}>
+          {isStarted && !workoutComplete && <CameraSetupGuide>{positionGuide}</CameraSetupGuide>}
           <div className="camera-session__insight-card" style={plankStyles.insightCard}>
             <p style={plankStyles.panelLabel}>BODY ALIGNMENT</p>
             <div style={plankStyles.angleRow}>
               <span style={plankStyles.angleLabel}>{activeSide === 'left' ? 'Left' : 'Right'} side</span>
-              <span style={{ ...plankStyles.angleValue, color: sessionPhase === PLANK_SESSION_STATES.PLANK_ACTIVE ? currentColor.hex : '#94a3b8' }}>
-                {sessionPhase === PLANK_SESSION_STATES.PLANK_ACTIVE ? `${bodyAngle}°` : '—'}
+              <span style={{ ...plankStyles.angleValue, color: isTracking ? currentColor.hex : '#94a3b8' }}>
+                {isTracking ? `${bodyAngle}°` : '—'}
               </span>
             </div>
             <div style={plankStyles.angleRow}>
               <span style={plankStyles.angleLabel}>Valid range</span>
               <span style={{ ...plankStyles.angleValue, color: '#22c55e' }}>170°–210°</span>
-            </div>
-            <div style={plankStyles.angleRow}>
-              <span style={plankStyles.angleLabel}>Timer</span>
-              <span style={{ ...plankStyles.angleValue, color: classification === 'good' ? '#22c55e' : '#f59e0b' }}>
-                {isStarted && sessionPhase === PLANK_SESSION_STATES.PLANK_ACTIVE && classification === 'good' ? 'Counting' : 'Paused'}
-              </span>
             </div>
           </div>
 
@@ -827,12 +804,6 @@ export default function PlankCameraPage() {
             ))}
           </div>
 
-          {isStarted && (
-            <button className="camera-session__end-button" type="button" onClick={stopSession}>
-              <i className="fa-solid fa-stop" aria-hidden="true" />
-              End Session
-            </button>
-          )}
         </aside>
       </main>
     </div>
@@ -854,10 +825,9 @@ const plankStyles = {
   panelCard: { background: '#ffffff', borderRadius: '16px', padding: '12px', border: '1px solid #e6e8e6', textAlign: 'center' },
   panelLabel: { color: '#9299a5', fontSize: '10px', letterSpacing: '1px', textTransform: 'uppercase', margin: '0 0 4px', fontWeight: 700 },
   panelBigValue: { color: '#9635e8', fontSize: '1.7rem', fontWeight: 800, margin: 0, fontVariantNumeric: 'tabular-nums' },
-  panelSmallValue: { color: '#667085', fontSize: '11px', fontWeight: 600, margin: '3px 0 0' },
   statusValue: { fontSize: '15px', fontWeight: 800, margin: 0, lineHeight: 1.3 },
   cameraBox: { position: 'relative', minWidth: 0, minHeight: 0, height: '100%', overflow: 'hidden', background: '#000000', border: '1px solid #e6e8e6', borderRadius: '16px' },
-  video: { width: '100%', height: '100%', display: 'block', objectFit: 'cover' },
+  video: { width: '100%', height: '100%', display: 'block' },
   canvas: { position: 'absolute', inset: 0, width: '100%', height: '100%' },
   preStartOverlay: { position: 'absolute', inset: 0, zIndex: 20, display: 'flex', alignItems: 'center', justifyContent: 'center' },
   loadingBox: { textAlign: 'center' },
@@ -871,11 +841,6 @@ const plankStyles = {
   guideText: { margin: 0, color: '#444444', fontSize: '13px', lineHeight: 1.5 },
   cameraError: { marginBottom: '16px', color: '#ef4444', fontSize: '13px' },
   insightCard: { padding: '12px', background: '#ffffff', border: '1px solid #e6e8e6', borderRadius: '16px' },
-  feedbackBox: { marginTop: '8px', padding: '12px 10px 10px', display: 'flex', alignItems: 'center', flexDirection: 'column', gap: '4px', border: '1px solid', borderRadius: '10px' },
-  feedbackIcon: { fontSize: '1.7rem', lineHeight: 1 },
-  feedbackTitle: { margin: 0, fontSize: '14px', fontWeight: 800, textAlign: 'center' },
-  feedbackDetail: { margin: 0, color: '#666666', fontSize: '11px', lineHeight: 1.4, textAlign: 'center' },
-  inactiveText: { marginTop: '8px', color: '#999999', fontSize: '11px', fontStyle: 'italic' },
   angleRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '7px' },
   angleLabel: { color: '#666666', fontSize: '11px' },
   angleValue: { fontSize: '12px', fontWeight: 700 },

@@ -6,7 +6,6 @@
 
 .camera-session--plank .camera-session__exercise-icon,
 .camera-session--plank .camera-session__start-icon,
-.camera-session--plank .camera-session__rest-check,
 .camera-session--plank .camera-session__complete-overlay > span {
   background: linear-gradient(145deg, #ab4ff3, #8829dd);
   box-shadow: 0 8px 20px rgba(145, 42, 221, 0.24);
@@ -38,10 +37,6 @@
 
 .camera-session--plank .camera-session__progress-track > span {
   background: linear-gradient(90deg, #8e2cdd, #b65bf6);
-}
-
-.camera-session--plank .camera-session__rest-eyebrow {
-  color: #dba8ff;
 }
 
 .camera-session--plank .camera-session__start-button,

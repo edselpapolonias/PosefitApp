@@ -803,3 +803,18 @@
 [2026-12-21T12:27:55.717235] Login attempt: username=admin
 [2026-12-21T12:27:56.356980] Authentication result for admin: SUCCESS
 [2026-12-21T12:27:56.391660] Login session started for admin
+[2026-12-21T16:55:44.077957] Login attempt: username=admin
+[2026-12-21T16:55:44.655524] Authentication result for admin: SUCCESS
+[2026-12-21T16:55:44.794129] Login session started for admin
+[2026-12-21T17:03:25.164530] Login attempt: username=admin
+[2026-12-21T17:03:26.250091] Authentication result for admin: SUCCESS
+[2026-12-21T17:03:26.293685] Login session started for admin
+[2026-12-21T17:03:45.537119] Login attempt: username=newt
+[2026-12-21T17:03:46.621505] Authentication result for newt: SUCCESS
+[2026-12-21T17:03:46.654871] Login session started for newt
+[2026-12-21T17:27:54.139197] Login attempt: username=admin
+[2026-12-21T17:27:54.842580] Authentication result for admin: SUCCESS
+[2026-12-21T17:27:54.853306] Login session started for admin
+[2026-12-21T22:10:50.442994] Login attempt: username=admin
+[2026-12-21T22:10:51.707041] Authentication result for admin: SUCCESS
+[2026-12-21T22:10:51.836225] Login session started for admin

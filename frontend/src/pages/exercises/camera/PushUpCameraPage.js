@@ -19,7 +19,11 @@ import { speak } from '../../../utils/speechFeedback';
 import './SquatCameraPage.css';
 import './PushUpCameraPage.css';
 import { resolveWorkoutContext } from '../../../services/workoutDaySessionService';
-import CameraInactivityOverlay from '../../../components/CameraInactivityOverlay';
+import CameraInactivityOverlay, { CameraCancelledSession } from '../../../components/CameraInactivityOverlay';
+import CameraSessionAction from '../../../components/CameraSessionAction';
+import CameraVoiceToggle from '../../../components/CameraVoiceToggle';
+import CameraCoachingCue from '../../../components/CameraCoachingCue';
+import CameraWorkoutStrip, { CameraRestOverlay, CameraSetupGuide, CameraWorkoutAnnouncement } from '../../../components/CameraWorkoutStrip';
 import useCameraInactivity from '../../../hooks/useCameraInactivity';
 import ExerciseReadinessButton, { describeExerciseStartError } from '../../../components/ExerciseReadinessCheck';
 import WorkoutExitGuard from '../../../components/WorkoutExitGuard';
@@ -87,7 +91,6 @@ export default function PushUpCameraPage() {
   const [isStarted, setIsStarted] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [cameraError, setCameraError] = useState('');
-  const [voiceMuted, setVoiceMuted] = useState(false);
   const [sessionTime, setSessionTime] = useState(0);
   const [currentSet, setCurrentSet] = useState(1);
   const [repsInSet, setRepsInSet] = useState(0);
@@ -145,6 +148,7 @@ export default function PushUpCameraPage() {
     clearInterval(timerRef.current);
     clearInterval(restTimerRef.current);
     clearTimeout(completionTimeoutRef.current);
+    completionTimeoutRef.current = null;
     if (cameraRef.current) {
       const camera = cameraRef.current;
       cameraRef.current = null;
@@ -159,28 +163,10 @@ export default function PushUpCameraPage() {
     clearCanvas();
   }, [clearCanvas]);
 
-  const cancelForInactivity = useCallback(() => {
+  const finishSession = useCallback((requestedStatus = 'ended', { endedForInactivity = false } = {}) => {
     if (finishingRef.current) return;
     finishingRef.current = true;
-    stopResources();
-    setIsResting(false);
-    setIsStarted(false);
-  }, [stopResources]);
-
-  const {
-    isWarningVisible: inactivityWarningVisible,
-    isCancelled: inactivityCancelled,
-    remainingSeconds: inactivityRemainingSeconds,
-    reportPersonDetection,
-  } = useCameraInactivity({
-    enabled: isStarted && !isResting && !workoutComplete,
-    onTimeout: cancelForInactivity,
-    videoRef,
-  });
-
-  const finishSession = useCallback((status = 'ended') => {
-    if (finishingRef.current) return;
-    finishingRef.current = true;
+    const status = completionTimeoutRef.current !== null ? 'completed' : requestedStatus;
 
     if (status !== 'completed') {
       const openAttempt = finalizePushUpCycle(cycleRef.current);
@@ -241,8 +227,39 @@ export default function PushUpCameraPage() {
       },
       workoutContext,
     }));
-    navigate('/session-summary', { replace: true, state: { sessionResult } });
+    navigate('/session-summary', { replace: true, state: { sessionResult, endedForInactivity: endedForInactivity && status === 'ended' } });
   }, [navigate, restSeconds, sessionTime, stopResources, targetReps, targetSets, workoutContext]);
+
+  const hasProgress = useCallback(() => (
+    correctRepsRef.current > 0 || incorrectRepsRef.current.length > 0 || interruptedIssuesRef.current.length > 0 || cycleRef.current.attemptStarted
+  ), []);
+
+  const endSession = useCallback(() => finishSession(), [finishSession]);
+
+  const cancelForInactivity = useCallback(() => {
+    if (finishingRef.current) return;
+    if (hasProgress()) {
+      finishSession('ended', { endedForInactivity: true });
+      return;
+    }
+    finishingRef.current = true;
+    stopResources();
+    setIsResting(false);
+    setIsStarted(false);
+  }, [finishSession, hasProgress, stopResources]);
+
+  const {
+    isWarningVisible: inactivityWarningVisible,
+    isCancelled: inactivityCancelled,
+    isCameraInterrupted,
+    isCameraRecovering,
+    remainingSeconds: inactivityRemainingSeconds,
+    reportPersonDetection,
+  } = useCameraInactivity({
+    enabled: isStarted && !isResting && !workoutComplete,
+    onTimeout: cancelForInactivity,
+    videoRef,
+  });
 
   const completeSet = useCallback(() => {
     if (setCompletingRef.current) return;
@@ -456,9 +473,6 @@ export default function PushUpCameraPage() {
   }, [onResults, resetCycle, stopResources]);
 
   useLayoutEffect(() => () => stopResources(), [stopResources]);
-  const hasProgress = useCallback(() => (
-    correctRepsRef.current > 0 || incorrectRepsRef.current.length > 0 || interruptedIssuesRef.current.length > 0 || cycleRef.current.attemptStarted
-  ), []);
 
   if (!hasConfig) {
     return (
@@ -479,16 +493,39 @@ export default function PushUpCameraPage() {
     );
   }
 
-  const currentColor = PUSH_UP_CLASS_COLORS[classification];
+  const trackingInterrupted = isCameraInterrupted || isCameraRecovering || inactivityWarningVisible;
+  const isTracking = isStarted && !isResting && !workoutComplete && !trackingInterrupted
+    && positionStatus === 'ready';
   const currentAccuracy = accuracy(totalCorrectReps, incorrectCount);
-  const sessionStatus = inactivityCancelled ? 'Cancelled' : workoutComplete ? 'Complete' : isResting ? 'Resting' : !isStarted ? 'Ready' : positionStatus === 'ready' ? 'Tracking' : 'Positioning';
-  const statusTone = inactivityCancelled ? 'cancelled' : workoutComplete ? 'complete' : isResting ? 'resting' : positionStatus === 'ready' ? 'active' : 'waiting';
+  const sessionStatus = isCameraInterrupted ? 'Camera interrupted' : trackingInterrupted ? 'Tracking paused' : workoutComplete ? 'Complete' : isResting ? 'Resting' : !isStarted ? 'Ready' : positionStatus === 'ready' ? 'Tracking' : 'Positioning';
+  const statusTone = workoutComplete ? 'complete' : isResting ? 'resting' : isTracking ? 'active' : 'waiting';
   const displayedSet = workoutContext?.currentSet || currentSet;
   const displayedTotalSets = workoutContext?.totalSets || targetSets;
   const backPath = workoutContext?.detailsRoute || '/exercises/push-up';
+  const targetText = `${targetReps} ${targetReps === 1 ? 'rep' : 'reps'}`;
+  const nextSetText = `Next set ${currentSet + 1} of ${targetSets} · ${targetText}`;
+  const completionTitle = workoutContext ? 'Set complete' : 'Workout complete';
+  const positionGuide = (
+    <>
+      <Guide icon="fa-camera" text="Position the camera at your side" />
+      <Guide icon="fa-person" text="Keep your full body inside the frame" />
+      <Guide icon="fa-arrows-left-right" text="Start with arms fully extended" />
+    </>
+  );
+
+  if (inactivityCancelled) {
+    return (
+      <CameraCancelledSession
+        isCameraInterrupted={isCameraInterrupted}
+        isWorkoutPlan={Boolean(workoutContext)}
+        onBack={() => navigate(workoutContext?.detailsRoute || '/exercises', { replace: true })}
+      />
+    );
+  }
+
   return (
     <div className={`camera-session camera-session--push-up${isStarted ? '' : ' camera-session--before-start'}`}>
-      {isStarted && <WorkoutExitGuard hasProgress={hasProgress} onSave={() => finishSession(workoutComplete ? 'completed' : 'ended')} />}
+      {isStarted && <WorkoutExitGuard hasProgress={hasProgress} onSave={endSession} />}
       <header className="camera-session__header">
         <button className="camera-session__back" type="button" onClick={() => navigate(backPath)}>
           <i className="fa-solid fa-arrow-left" aria-hidden="true" />Back
@@ -499,63 +536,76 @@ export default function PushUpCameraPage() {
         </div>
         <span className={`camera-session__status camera-session__status--${statusTone}`}><span />{sessionStatus}</span>
         <div className="camera-session__actions">
-          {isStarted && (
-            <button className={`camera-session__voice${voiceMuted ? ' camera-session__voice--muted' : ''}`} type="button" onClick={() => {
-              setVoiceMuted((previous) => {
-                voiceMutedRef.current = !previous;
-                if (!previous) window.speechSynthesis.cancel();
-                return !previous;
-              });
-            }}>
-              <i className={`fa-solid ${voiceMuted ? 'fa-volume-xmark' : 'fa-volume-high'}`} /><span>{voiceMuted ? 'Muted' : 'Voice on'}</span>
-            </button>
-          )}
+          <CameraVoiceToggle
+            started={isStarted}
+            workoutSessionId={workoutContext?.workoutSessionId}
+            mutedRef={voiceMutedRef}
+          />
           <div className="camera-session__timer"><i className="fa-regular fa-clock" />{formatTime(sessionTime)}</div>
+          {isStarted && <CameraSessionAction isComplete={workoutComplete} onEnd={endSession} />}
         </div>
       </header>
 
+      <CameraWorkoutAnnouncement
+        started={isStarted}
+        tracking={isTracking}
+        isCameraInterrupted={isCameraInterrupted}
+        isCameraRecovering={isCameraRecovering}
+        isWarningVisible={inactivityWarningVisible}
+        restMessage={isResting ? nextSetText : null}
+        completionMessage={workoutComplete ? completionTitle : null}
+      />
+
       <main className="camera-session__workspace" style={styles.workspace}>
         <aside className="camera-session__progress" style={styles.sidePanel}>
-          <Metric label="SET" value={displayedSet} detail={`OF ${displayedTotalSets}`} primary />
-          <div className="camera-session__metric camera-session__metric--primary" style={styles.card}>
-            <p style={styles.label}>REPS</p><p style={styles.bigValue}>{repsInSet}</p><p style={styles.smallValue}>OF {targetReps}</p>
-            <div className="camera-session__progress-track"><span style={{ width: `${Math.min((repsInSet / targetReps) * 100, 100)}%` }} /></div>
-          </div>
           <Metric label="TOTAL REPS" value={totalCorrectReps} />
-          <Metric label={isResting ? 'REST LEFT' : 'REST BETWEEN SETS'} value={formatTime(isResting ? restCountdown : restSeconds)} />
           <Metric label="FORM ACCURACY" value={isStarted ? `${currentAccuracy}%` : '—'} />
         </aside>
 
-        <section className="camera-session__camera" style={styles.camera}>
+        <section className="camera-session__camera" aria-label="Camera preview" style={styles.camera}>
           <video ref={videoRef} style={styles.media} playsInline muted />
           <canvas ref={canvasRef} style={{ ...styles.media, position: 'absolute', inset: 0 }} />
-          <CameraInactivityOverlay
-            isWarningVisible={inactivityWarningVisible}
-            isCancelled={inactivityCancelled}
-            remainingSeconds={inactivityRemainingSeconds}
-            isWorkoutPlan={Boolean(workoutContext)}
-            onBack={() => navigate(workoutContext?.detailsRoute || '/exercises', { replace: true })}
-          />
-          {isResting && <div className="camera-session__rest-overlay"><span className="camera-session__rest-check"><i className="fa-solid fa-check" /></span><p className="camera-session__rest-eyebrow">Set {currentSet} Complete</p><h2>Rest</h2><time>{formatTime(restCountdown)}</time><p>Next: Set {currentSet + 1} of {targetSets}</p></div>}
-          {workoutComplete && <div className="camera-session__complete-overlay"><span><i className="fa-solid fa-trophy" /></span><h2>{workoutContext ? 'Set Complete' : 'Workout Complete'}</h2><p>Preparing your session summary…</p></div>}
-          {isStarted && !isResting && !workoutComplete && positionStatus !== 'ready' && <div className={`camera-session__readiness camera-session__readiness--${positionStatus}`}><i className="fa-solid fa-person-circle-question" /><span>{feedback}</span></div>}
-          {isStarted && positionStatus === 'ready' && <div className="camera-session__tracking-badge"><span />Body tracking active</div>}
-          {!isStarted && <div className="camera-session__prestart" style={styles.prestart}>{isLoading ? <div style={{ textAlign: 'center' }}><div style={styles.spinner} /><p>Loading Pose Detection...</p></div> : <div className="camera-session__start-card" style={styles.startCard}><span className="camera-session__start-icon"><i className="fa-solid fa-person" /></span><p className="camera-session__start-eyebrow">PoseFit Live Coaching</p><h2>Ready for Push Ups?</h2><div className="camera-session__plan"><span><strong>{targetReps}</strong> reps</span><span><strong>{workoutContext ? `Set ${displayedSet}/${displayedTotalSets}` : targetSets}</strong> {workoutContext ? `round ${workoutContext.currentRound}` : 'sets'}</span><span><strong>{restSeconds}s</strong> rest</span></div><div className="camera-session__position-guide"><Guide icon="fa-camera" text="Position the camera at your side" /><Guide icon="fa-person" text="Keep your full body inside the frame" /><Guide icon="fa-arrows-left-right" text="Start with arms fully extended" /></div>{cameraError && <p style={{ color: '#ef4444', fontSize: 12 }}>{cameraError}</p>}<ExerciseReadinessButton videoRef={videoRef} exerciseName="Push-up" onReady={startCamera} /></div>}</div>}
+          {isResting && <CameraRestOverlay seconds={restCountdown} nextSetText={nextSetText} />}
+
+          {workoutComplete && <div className="camera-session__complete-overlay"><span><i className="fa-solid fa-trophy" /></span><h2>{completionTitle}</h2><p>Preparing your session summary…</p></div>}
+          {!isStarted && <div className="camera-session__prestart" style={styles.prestart}>{isLoading ? <div style={{ textAlign: 'center' }}><div style={styles.spinner} /><p>Loading Pose Detection...</p></div> : <div className="camera-session__start-card" style={styles.startCard}><span className="camera-session__start-icon"><i className="fa-solid fa-person" /></span><p className="camera-session__start-eyebrow">PoseFit Live Coaching</p><h2>Ready for Push Ups?</h2><div className="camera-session__plan"><span><strong>{targetReps}</strong> reps</span><span><strong>{workoutContext ? `Set ${displayedSet}/${displayedTotalSets}` : targetSets}</strong> {workoutContext ? `round ${workoutContext.currentRound}` : 'sets'}</span><span><strong>{restSeconds}s</strong> rest</span></div><div className="camera-session__position-guide">{positionGuide}</div>{cameraError && <p style={{ color: '#ef4444', fontSize: 12 }}>{cameraError}</p>}<ExerciseReadinessButton videoRef={videoRef} exerciseName="Push-up" onReady={startCamera} /></div>}</div>}
         </section>
 
+        {isStarted && (
+          <CameraWorkoutStrip
+            setNumber={displayedSet}
+            totalSets={displayedTotalSets}
+            progress={`${repsInSet} of ${targetText}`}
+            percent={Math.min((repsInSet / targetReps) * 100, 100)}
+          >
+            {!isResting && !workoutComplete && (trackingInterrupted ? (
+              <CameraInactivityOverlay
+                isCameraInterrupted={isCameraInterrupted}
+                isCameraRecovering={isCameraRecovering}
+                isPersonMissing={positionStatus === 'no_person'}
+                isWarningVisible={inactivityWarningVisible}
+                remainingSeconds={inactivityRemainingSeconds}
+                onSave={hasProgress() ? endSession : undefined}
+                onBackToSetup={() => navigate(backPath)}
+              />
+            ) : (
+              <CameraCoachingCue feedback={feedback} detail={feedbackDetail} tone={isTracking ? classification : 'neutral'} />
+            ))}
+          </CameraWorkoutStrip>
+        )}
+
         <aside className="camera-session__insights" style={styles.sidePanel}>
-          <div className="camera-session__insight-card" style={styles.card}><p style={styles.label}>LIVE FEEDBACK</p>{isStarted ? <div className="camera-session__feedback" style={{ ...styles.feedback, color: currentColor.hex, borderColor: currentColor.hex, background: `${currentColor.hex}12` }}><strong>{feedback}</strong><small>{feedbackDetail}</small></div> : <p style={styles.inactive}>Start session to see feedback</p>}</div>
-          <div className="camera-session__insight-card" style={styles.card}><p style={styles.label}>JOINT ANGLES</p><AngleRow label={`${activeSide === 'left' ? 'Left' : 'Right'} elbow`} value={isStarted && positionStatus === 'ready' ? `${elbowAngle}°` : '—'} /><AngleRow label="Body alignment" value={isStarted && positionStatus === 'ready' ? `${bodyAngle}°` : '—'} /><AngleRow label="Arm difference" value={isStarted && positionStatus === 'ready' ? `${armDifference}°` : '—'} /></div>
-          <div className="camera-session__insight-card camera-session__legend" style={styles.card}><p style={styles.label}>MOVEMENT</p><AngleRow label="Phase" value={phase} /><AngleRow label="Top" value=">150°" /><AngleRow label="Bottom" value="<90°" /><AngleRow label="Body" value="160°–180°" /></div>
-          {isStarted && <button className="camera-session__end-button" type="button" onClick={() => finishSession('ended')}><i className="fa-solid fa-stop" />End Session</button>}
+          {isStarted && !workoutComplete && <CameraSetupGuide>{positionGuide}</CameraSetupGuide>}
+          <div className="camera-session__insight-card" style={styles.card}><p style={styles.label}>JOINT ANGLES</p><AngleRow label={`${activeSide === 'left' ? 'Left' : 'Right'} elbow`} value={isTracking ? `${elbowAngle}°` : '—'} /><AngleRow label="Body alignment" value={isTracking ? `${bodyAngle}°` : '—'} /><AngleRow label="Arm difference" value={isTracking ? `${armDifference}°` : '—'} /></div>
+          <div className="camera-session__insight-card camera-session__legend" style={styles.card}><p style={styles.label}>MOVEMENT</p><AngleRow label="Phase" value={isTracking ? phase : '—'} /><AngleRow label="Top" value=">150°" /><AngleRow label="Bottom" value="<90°" /><AngleRow label="Body" value="160°–180°" /></div>
         </aside>
       </main>
     </div>
   );
 }
 
-function Metric({ label, value, detail, primary = false }) {
-  return <div className={`camera-session__metric${primary ? ' camera-session__metric--primary' : ''}`} style={styles.card}><p style={styles.label}>{label}</p><p style={styles.bigValue}>{value}</p>{detail && <p style={styles.smallValue}>{detail}</p>}</div>;
+function Metric({ label, value }) {
+  return <div className="camera-session__metric" style={styles.card}><p style={styles.label}>{label}</p><p style={styles.bigValue}>{value}</p></div>;
 }
 
 function Guide({ icon, text }) {
@@ -572,13 +622,10 @@ const styles = {
   card: { background: '#fff', border: '1px solid #e6e8e6', borderRadius: 16, padding: 12, textAlign: 'center' },
   label: { margin: '0 0 4px', color: '#9299a5', fontSize: 10, fontWeight: 700, letterSpacing: 1 },
   bigValue: { margin: 0, color: '#176fff', fontSize: '1.7rem', fontWeight: 800 },
-  smallValue: { margin: '3px 0 0', color: '#667085', fontSize: 11, fontWeight: 600 },
   camera: { position: 'relative', minWidth: 0, minHeight: 0, height: '100%', overflow: 'hidden', background: '#000', borderRadius: 16 },
-  media: { width: '100%', height: '100%', display: 'block', objectFit: 'cover' },
+  media: { width: '100%', height: '100%', display: 'block' },
   prestart: { position: 'absolute', inset: 0, zIndex: 20, display: 'flex', alignItems: 'center', justifyContent: 'center' },
   startCard: { maxWidth: 370, padding: 32, textAlign: 'center' },
   spinner: { width: 46, height: 46, margin: '0 auto 15px', border: '4px solid #e6e8e6', borderTopColor: '#176fff', borderRadius: '50%', animation: 'spin .8s linear infinite' },
-  feedback: { marginTop: 8, padding: 12, display: 'flex', flexDirection: 'column', gap: 5, border: '1px solid', borderRadius: 10, fontSize: 12 },
-  inactive: { color: '#999', fontSize: 11, fontStyle: 'italic' },
   row: { display: 'flex', justifyContent: 'space-between', gap: 10, marginBottom: 8, color: '#667085', fontSize: 11, textTransform: 'capitalize' },
 };

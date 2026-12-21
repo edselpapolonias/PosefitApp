@@ -14,6 +14,8 @@ const INITIAL_STATE = {
 
 export default function useCameraInactivity({ enabled, onTimeout, videoRef }) {
   const [state, setState] = useState(INITIAL_STATE);
+  const [cameraFeed, setCameraFeed] = useState('available');
+  const awaitingFrameRef = useRef(false);
   const enabledRef = useRef(enabled);
   const onTimeoutRef = useRef(onTimeout);
   const missingSinceRef = useRef(null);
@@ -46,11 +48,18 @@ export default function useCameraInactivity({ enabled, onTimeout, videoRef }) {
     streamUnavailableRef.current = false;
     cancelledRef.current = false;
     setState(INITIAL_STATE);
+    awaitingFrameRef.current = false;
+    setCameraFeed('available');
   }, []);
 
   const reportPersonDetection = useCallback((personDetected) => {
     if (!enabledRef.current || cancelledRef.current) return;
     if (streamUnavailableRef.current) return;
+    // Resume the live display only after the reconnected stream supplies a result.
+    if (awaitingFrameRef.current) {
+      awaitingFrameRef.current = false;
+      setCameraFeed('available');
+    }
     const reportedAt = performance.now();
     lastDetectionResultAtRef.current = reportedAt;
 
@@ -66,7 +75,11 @@ export default function useCameraInactivity({ enabled, onTimeout, videoRef }) {
     if (!enabled) {
       lastDetectionResultAtRef.current = null;
       streamUnavailableRef.current = false;
-      if (!cancelledRef.current) clearAbsence();
+      if (!cancelledRef.current) {
+        awaitingFrameRef.current = false;
+        setCameraFeed('available');
+        clearAbsence();
+      }
       return;
     }
     if (cancelledRef.current) return;
@@ -85,11 +98,16 @@ export default function useCameraInactivity({ enabled, onTimeout, videoRef }) {
     const markUnavailable = () => {
       if (!enabledRef.current || cancelledRef.current) return;
       streamUnavailableRef.current = true;
+      setCameraFeed('interrupted');
       lastDetectionResultAtRef.current = null;
       beginAbsence(performance.now());
     };
     const markAvailable = () => {
       if (!enabledRef.current || cancelledRef.current) return;
+      if (streamUnavailableRef.current) {
+        awaitingFrameRef.current = true;
+        setCameraFeed('recovering');
+      }
       streamUnavailableRef.current = false;
       lastDetectionResultAtRef.current = performance.now();
       // A fresh positive pose result, not a media event alone, clears absence.
@@ -165,6 +183,8 @@ export default function useCameraInactivity({ enabled, onTimeout, videoRef }) {
 
   return {
     ...state,
+    isCameraInterrupted: cameraFeed === 'interrupted',
+    isCameraRecovering: cameraFeed === 'recovering',
     reportPersonDetection,
     reset,
   };
