@@ -84,7 +84,7 @@ test('shows every issue once even when AI omits it or adds an unknown ID', () =>
   expect(evidence.nextElementSibling).toHaveTextContent('4 form flags');
   expect(within(card).getByRole('button', { name: 'Watch Squat demonstration' })).toHaveAttribute('aria-haspopup', 'dialog');
   fireEvent.click(within(card).getByText('More form notes'));
-  expect(within(card).getByText('Uneven Leg Movement').nextElementSibling).toHaveTextContent('2 form flags');
+  expect(within(card).queryByText('Uneven Leg Movement')).not.toBeInTheDocument();
   expect(within(card).getByText('Bottom Hold Too Short').nextElementSibling).toHaveTextContent('1 form flag');
   expect(within(card).queryByText(/flags this issue fewer times/)).not.toBeInTheDocument();
   expect(within(card).queryByText('Session recorded.')).not.toBeInTheDocument();
@@ -152,6 +152,76 @@ test.each(['network error', 'detector fallback'])('keeps the recorded cue while 
   expect(liveStatus).toHaveTextContent('Additional coaching is unavailable. Your recorded cue is above.');
   expect(cue).toBeVisible();
   expect(screen.getByRole('heading', { name: 'Squat session ended', level: 1 })).toBeInTheDocument();
+});
+
+test('retries coaching for a saved fallback and saves the generated replacement', async () => {
+  mockSession = {
+    ...mockSession,
+    status: 'completed',
+    correctReps: 8,
+    formIssues: { 'Not deep enough': 2 },
+    feedback: { source: 'detector_fallback', feedbackParagraph: 'Previously recorded cue.' },
+  };
+  const generated = { source: 'gemini', feedbackParagraph: 'Coaching is available again.' };
+  fetchSessionCoachFeedback.mockResolvedValue(generated);
+  saveSessionAndGetComparison.mockResolvedValue({ sessionId: 'test', comparison: null });
+
+  render(<SessionSummaryPage />);
+
+  await waitFor(() => expect(saveSessionAndGetComparison).toHaveBeenCalledWith(
+    expect.objectContaining({ feedback: generated }),
+  ));
+  expect(fetchSessionCoachFeedback).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText(/Additional coaching is unavailable/)).not.toBeInTheDocument();
+});
+
+test('refreshes legacy Gemini coaching on request and shows the takeaway above the form notes', async () => {
+  mockSession = {
+    ...mockSession,
+    status: 'completed',
+    correctReps: 6,
+    feedback: { source: 'gemini', feedbackParagraph: 'Previous recap.' },
+  };
+  const takeaway = 'Both sets reached the goal, but each needed six attempts to count three reps. Pick one bottom position and repeat it.';
+  const generated = {
+    source: 'gemini', model: 'gemini-3.5-flash-lite', coachingVersion: 3, feedbackParagraph: takeaway,
+  };
+  fetchSessionCoachFeedback.mockResolvedValue(generated);
+  saveSessionAndGetComparison.mockResolvedValue({ sessionId: 'test', comparison: null });
+
+  render(<SessionSummaryPage />);
+  const refresh = await screen.findByRole('button', { name: 'Refresh Gemini coaching' });
+  expect(fetchSessionCoachFeedback).not.toHaveBeenCalled();
+  fireEvent.click(refresh);
+  expect(fetchSessionCoachFeedback).toHaveBeenCalledWith(expect.objectContaining({ id: 'test' }), { refresh: true });
+  expect(await screen.findByText(takeaway)).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Refresh Gemini coaching' })).not.toBeInTheDocument();
+  await waitFor(() => expect(saveSessionAndGetComparison).toHaveBeenCalledWith(
+    expect.objectContaining({ feedback: generated }),
+  ));
+  expect(JSON.parse(sessionStorage.getItem('posefitLatestSessionResult')).feedback).toMatchObject(generated);
+});
+
+test('keeps saved Gemini notes when a refresh returns detector fallback', async () => {
+  mockSession = {
+    ...mockSession,
+    status: 'completed',
+    correctReps: 6,
+    feedback: {
+      source: 'gemini', feedbackParagraph: 'Previous recap.',
+      issueFeedback: [{ issueId: 'squat:short-hold', advice: 'Pause at the bottom before rising.' }],
+    },
+  };
+  fetchSessionCoachFeedback.mockResolvedValue({ source: 'detector_fallback', feedbackParagraph: 'Built-in fallback.' });
+  saveSessionAndGetComparison.mockResolvedValue({ sessionId: 'test', comparison: null });
+
+  render(<SessionSummaryPage />);
+  const refresh = await screen.findByRole('button', { name: 'Refresh Gemini coaching' });
+  fireEvent.click(refresh);
+  expect(await screen.findByText(/Gemini could not update the coaching/)).toBeVisible();
+  expect(refresh).toBeEnabled();
+  expect(saveSessionAndGetComparison).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(sessionStorage.getItem('posefitLatestSessionResult')).feedback.source).toBe('gemini');
 });
 
 test('keeps an unconfirmed set summary recoverable after finishing the day', async () => {

@@ -33,15 +33,11 @@ function resolveSessionResult(incomingResult) {
   if (!incomingResult) return storedResult;
 
   const normalizedIncoming = createSessionResult(incomingResult);
-  const cachedFeedback = readSessionFeedback(normalizedIncoming.id);
-  if (
-    !normalizedIncoming.feedback
-    && (cachedFeedback || (storedResult?.id === normalizedIncoming.id && storedResult.feedback))
-  ) {
-    return {
-      ...normalizedIncoming,
-      feedback: cachedFeedback || storedResult.feedback,
-    };
+  const cachedFeedback = readSessionFeedback(normalizedIncoming.id)
+    || (storedResult?.id === normalizedIncoming.id && storedResult.feedback);
+  if (cachedFeedback && (!normalizedIncoming.feedback
+    || (cachedFeedback.coachingVersion || 0) > (normalizedIncoming.feedback.coachingVersion || 0))) {
+    return { ...normalizedIncoming, feedback: cachedFeedback };
   }
   return normalizedIncoming;
 }
@@ -293,6 +289,11 @@ export default function SessionSummaryPage() {
   const recordedWorkoutResultRef = useRef(null);
   const currentSave = historySave?.resultId === sessionResult?.id ? historySave : null;
   const coaching = useSessionCoaching(sessionResult);
+  const refreshCoaching = () => {
+    const owner = sessionCoachingOwner();
+    return requestSessionCoaching(sessionResult, owner, { refresh: true })
+      ?.then((feedback) => syncSessionCoaching(sessionResult, feedback, owner));
+  };
 
   useEffect(() => {
     if (!incomingResult) return;
@@ -314,8 +315,8 @@ export default function SessionSummaryPage() {
       .then(({ sessionId, comparison }) => {
         clearPendingPlanSummary(owner, payload.id);
         if (active) setHistorySave({ resultId: sessionResult.id, status: 'saved', sessionId, comparison });
-        if (feedback) confirmCoachingSave(sessionResult.id, owner);
-        else if (coachingRequest) coachingRequest.then((generated) => syncSessionCoaching(sessionResult, generated, owner));
+        if (coachingRequest) coachingRequest.then((generated) => syncSessionCoaching(sessionResult, generated, owner));
+        else if (feedback) confirmCoachingSave(sessionResult.id, owner);
       })
       .catch(() => {
         if (active) setHistorySave({ resultId: sessionResult.id, status: 'error', pendingInPlan });
@@ -546,8 +547,10 @@ export default function SessionSummaryPage() {
 
         <SessionCoaching
           className="session-feedback"
+          focusFirst
           session={sessionResult}
           {...coaching}
+          onRefreshCoaching={currentSave?.status === 'saved' ? refreshCoaching : undefined}
           syncStatus={currentSave?.status === 'saved' ? coaching.syncStatus : null}
         />
 

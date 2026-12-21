@@ -23,7 +23,7 @@ import CameraInactivityOverlay, { CameraCancelledSession } from '../../../compon
 import CameraSessionAction from '../../../components/CameraSessionAction';
 import CameraVoiceToggle from '../../../components/CameraVoiceToggle';
 import CameraCoachingCue from '../../../components/CameraCoachingCue';
-import CameraWorkoutStrip, { CameraRestOverlay, CameraSetupGuide, CameraWorkoutAnnouncement } from '../../../components/CameraWorkoutStrip';
+import { CameraFeedbackPanel, CameraProgressCards, CameraRestOverlay, CameraSetupGuide, CameraWorkoutAnnouncement } from '../../../components/CameraWorkoutPanels';
 import useCameraInactivity from '../../../hooks/useCameraInactivity';
 import ExerciseReadinessButton, { describeExerciseStartError } from '../../../components/ExerciseReadinessCheck';
 import WorkoutExitGuard from '../../../components/WorkoutExitGuard';
@@ -363,8 +363,8 @@ export default function PushUpCameraPage() {
     const canvas = canvasRef.current;
     const context = canvas?.getContext('2d');
     if (!canvas || !context || !results?.image) return;
-    canvas.width = results.image.width;
-    canvas.height = results.image.height;
+    if (canvas.width !== results.image.width) canvas.width = results.image.width;
+    if (canvas.height !== results.image.height) canvas.height = results.image.height;
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.drawImage(results.image, 0, 0, canvas.width, canvas.height);
 
@@ -557,7 +557,14 @@ export default function PushUpCameraPage() {
       />
 
       <main className="camera-session__workspace" style={styles.workspace}>
-        <aside className="camera-session__progress" style={styles.sidePanel}>
+        <aside aria-label="Set progress" className="camera-session__progress" style={styles.sidePanel}>
+          <CameraProgressCards
+            setNumber={displayedSet}
+            totalSets={displayedTotalSets}
+            progress={repsInSet}
+            target={`of ${targetText}`}
+            percent={Math.min((repsInSet / targetReps) * 100, 100)}
+          />
           <Metric label="TOTAL REPS" value={totalCorrectReps} />
           <Metric label="FORM ACCURACY" value={isStarted ? `${currentAccuracy}%` : '—'} />
         </aside>
@@ -571,30 +578,24 @@ export default function PushUpCameraPage() {
           {!isStarted && <div className="camera-session__prestart" style={styles.prestart}>{isLoading ? <div style={{ textAlign: 'center' }}><div style={styles.spinner} /><p>Loading Pose Detection...</p></div> : <div className="camera-session__start-card" style={styles.startCard}><span className="camera-session__start-icon"><i className="fa-solid fa-person" /></span><p className="camera-session__start-eyebrow">PoseFit Live Coaching</p><h2>Ready for Push Ups?</h2><div className="camera-session__plan"><span><strong>{targetReps}</strong> reps</span><span><strong>{workoutContext ? `Set ${displayedSet}/${displayedTotalSets}` : targetSets}</strong> {workoutContext ? `round ${workoutContext.currentRound}` : 'sets'}</span><span><strong>{restSeconds}s</strong> rest</span></div><div className="camera-session__position-guide">{positionGuide}</div>{cameraError && <p style={{ color: '#ef4444', fontSize: 12 }}>{cameraError}</p>}<ExerciseReadinessButton videoRef={videoRef} exerciseName="Push-up" onReady={startCamera} /></div>}</div>}
         </section>
 
-        {isStarted && (
-          <CameraWorkoutStrip
-            setNumber={displayedSet}
-            totalSets={displayedTotalSets}
-            progress={`${repsInSet} of ${targetText}`}
-            percent={Math.min((repsInSet / targetReps) * 100, 100)}
-          >
-            {!isResting && !workoutComplete && (trackingInterrupted ? (
-              <CameraInactivityOverlay
-                isCameraInterrupted={isCameraInterrupted}
-                isCameraRecovering={isCameraRecovering}
-                isPersonMissing={positionStatus === 'no_person'}
-                isWarningVisible={inactivityWarningVisible}
-                remainingSeconds={inactivityRemainingSeconds}
-                onSave={hasProgress() ? endSession : undefined}
-                onBackToSetup={() => navigate(backPath)}
-              />
-            ) : (
-              <CameraCoachingCue feedback={feedback} detail={feedbackDetail} tone={isTracking ? classification : 'neutral'} />
-            ))}
-          </CameraWorkoutStrip>
-        )}
-
         <aside className="camera-session__insights" style={styles.sidePanel}>
+          {isStarted && (
+            <CameraFeedbackPanel paused={isResting || workoutComplete}>
+              {trackingInterrupted ? (
+                <CameraInactivityOverlay
+                  isCameraInterrupted={isCameraInterrupted}
+                  isCameraRecovering={isCameraRecovering}
+                  isPersonMissing={positionStatus === 'no_person'}
+                  isWarningVisible={inactivityWarningVisible}
+                  remainingSeconds={inactivityRemainingSeconds}
+                  onSave={hasProgress() ? endSession : undefined}
+                  onBackToSetup={() => navigate(backPath)}
+                />
+              ) : (
+                <CameraCoachingCue feedback={feedback} detail={feedbackDetail} tone={isTracking ? classification : 'neutral'} />
+              )}
+            </CameraFeedbackPanel>
+          )}
           {isStarted && !workoutComplete && <CameraSetupGuide>{positionGuide}</CameraSetupGuide>}
           <div className="camera-session__insight-card" style={styles.card}><p style={styles.label}>JOINT ANGLES</p><AngleRow label={`${activeSide === 'left' ? 'Left' : 'Right'} elbow`} value={isTracking ? `${elbowAngle}°` : '—'} /><AngleRow label="Body alignment" value={isTracking ? `${bodyAngle}°` : '—'} /><AngleRow label="Arm difference" value={isTracking ? `${armDifference}°` : '—'} /></div>
           <div className="camera-session__insight-card camera-session__legend" style={styles.card}><p style={styles.label}>MOVEMENT</p><AngleRow label="Phase" value={isTracking ? phase : '—'} /><AngleRow label="Top" value=">150°" /><AngleRow label="Bottom" value="<90°" /><AngleRow label="Body" value="160°–180°" /></div>
@@ -624,7 +625,7 @@ const styles = {
   bigValue: { margin: 0, color: '#176fff', fontSize: '1.7rem', fontWeight: 800 },
   camera: { position: 'relative', minWidth: 0, minHeight: 0, height: '100%', overflow: 'hidden', background: '#000', borderRadius: 16 },
   media: { width: '100%', height: '100%', display: 'block' },
-  prestart: { position: 'absolute', inset: 0, zIndex: 20, display: 'flex', alignItems: 'center', justifyContent: 'center' },
+  prestart: { position: 'absolute', inset: 0, zIndex: 20, display: 'flex', justifyContent: 'center' },
   startCard: { maxWidth: 370, padding: 32, textAlign: 'center' },
   spinner: { width: 46, height: 46, margin: '0 auto 15px', border: '4px solid #e6e8e6', borderTopColor: '#176fff', borderRadius: '50%', animation: 'spin .8s linear infinite' },
   row: { display: 'flex', justifyContent: 'space-between', gap: 10, marginBottom: 8, color: '#667085', fontSize: 11, textTransform: 'capitalize' },

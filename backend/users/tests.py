@@ -135,6 +135,34 @@ class CoachFeedbackServiceTests(SimpleTestCase):
         ])
         sleep.assert_called_once()
 
+    @patch('users.coach_feedback_service.time.sleep')
+    @patch('users.coach_feedback_service._request_gemini_feedback')
+    @patch.dict('os.environ', {
+        'GEMINI_API_KEY': 'test-key',
+        'GEMINI_MODEL': 'unavailable-model',
+        'GEMINI_FALLBACK_MODEL': 'available-model',
+    })
+    def test_missing_model_uses_fallback_without_retrying_the_same_model(self, request_feedback, sleep):
+        request_feedback.side_effect = [
+            GeminiServiceError('not found', error_type='model_not_found'),
+            {'feedbackParagraph': 'Fallback model succeeded.', 'source': 'gemini'},
+        ]
+
+        result = generate_exercise_coach_feedback({'exercise': 'squat'})
+
+        self.assertEqual(result['source'], 'gemini')
+        self.assertEqual([call.args[2] for call in request_feedback.call_args_list], [
+            'unavailable-model', 'available-model',
+        ])
+        sleep.assert_not_called()
+
+    @patch.dict('os.environ', {
+        'GEMINI_MODEL': 'gemini-2.5-flash',
+        'GEMINI_FALLBACK_MODEL': 'gemini-3.8-flash',
+    })
+    def test_retired_model_override_uses_the_current_model(self):
+        self.assertEqual(_gemini_models(), ['gemini-3.5-flash-lite', 'gemini-3.8-flash'])
+
     @patch.dict('os.environ', {
         'GEMINI_MODEL': 'same-model',
         'GEMINI_FALLBACK_MODEL': 'same-model',
@@ -161,7 +189,7 @@ class CoachFeedbackServiceTests(SimpleTestCase):
         self.assertEqual(response.data['feedback']['source'], 'detector_fallback')
         self.assertIn('5 correct repetitions', response.data['feedback']['feedbackParagraph'])
 
-    def test_all_structured_issues_reach_gemini_and_unknown_response_ids_are_removed(self):
+    def test_only_the_top_form_issues_reach_gemini_and_unknown_response_ids_are_removed(self):
         issues = [
             {'issueId': 'squat:insufficient-depth', 'label': 'Incomplete Squat Depth', 'count': 6},
             {'issueId': 'squat:uneven-legs', 'label': 'Uneven Leg Movement', 'count': 3},
@@ -171,17 +199,20 @@ class CoachFeedbackServiceTests(SimpleTestCase):
         self.assertEqual(payload['summary']['formIssues'], issues)
         self.assertEqual(len(payload['summary']['mistakes']), 3)
         body = _build_request_body(payload)
-        self.assertIn('squat:short-hold', body['contents'][0]['parts'][0]['text'])
+        prompt_text = body['contents'][0]['parts'][0]['text']
+        self.assertIn('squat:insufficient-depth', prompt_text)
+        self.assertNotIn('squat:short-hold', prompt_text)
         feedback = _normalize_feedback({
             'feedbackParagraph': 'Session recorded.',
             'issueFeedback': [
                 {'issueId': 'invented', 'advice': 'Invented problem.'},
-                {'issueId': 'squat:short-hold', 'advice': 'Hold for one second.'},
-                {'issueId': 'squat:short-hold', 'advice': 'Duplicate.'},
+                {'issueId': 'squat:short-hold', 'advice': 'An issue outside the supplied two.'},
+                {'issueId': 'squat:insufficient-depth', 'advice': 'Reach a repeatable bottom position.'},
+                {'issueId': 'squat:insufficient-depth', 'advice': 'Duplicate.'},
             ],
         }, payload)
         self.assertEqual(feedback['issueFeedback'], [
-            {'issueId': 'squat:short-hold', 'advice': 'Hold for one second.'},
+            {'issueId': 'squat:insufficient-depth', 'advice': 'Reach a repeatable bottom position.'},
         ])
 
     def test_normalizes_only_recorded_session_measurements(self):
@@ -208,11 +239,36 @@ class CoachFeedbackServiceTests(SimpleTestCase):
 
     def test_request_requires_one_feedback_paragraph(self):
         body = _build_request_body(normalize_exercise_request({'exercise': 'squat'}))
-        properties = body['generationConfig']['responseSchema']['properties']
+        properties = body['generationConfig']['responseJsonSchema']['properties']
 
         self.assertEqual(set(properties), {'feedbackParagraph', 'issueFeedback'})
-        self.assertEqual(body['generationConfig']['thinkingConfig']['thinkingBudget'], 0)
-        self.assertEqual(body['generationConfig']['maxOutputTokens'], 2048)
+        self.assertEqual(body['generationConfig']['thinkingConfig']['thinkingLevel'], 'MINIMAL')
+        self.assertNotIn('temperature', body['generationConfig'])
+        fallback = _build_request_body(normalize_exercise_request({'exercise': 'squat'}), 'gemini-3.8-flash')
+        self.assertEqual(fallback['generationConfig']['thinkingConfig'], {'thinkingLevel': 'LOW'})
+        self.assertEqual(body['generationConfig']['maxOutputTokens'], 512)
+        self.assertEqual(properties['issueFeedback']['maxItems'], 2)
+
+    def test_gemini_prompt_uses_repeated_set_counts_and_excludes_joint_angles(self):
+        payload = normalize_exercise_request({'exercise': 'squat', 'summary': {
+            'correctReps': 6, 'incorrectReps': 6, 'totalAttempts': 12, 'setsCompleted': 2,
+            'setResults': [
+                {'setNum': 1, 'goodReps': 3, 'badReps': 3},
+                {'setNum': 2, 'goodReps': 3, 'badReps': 3},
+            ],
+            'angleStats': {'minDeepestAngle': 87},
+            'formIssues': [
+                {'issueId': 'squat:insufficient-depth', 'label': 'Incomplete Squat Depth', 'count': 9},
+                {'issueId': 'squat:incomplete-return', 'label': 'Incomplete Squat', 'count': 7},
+                {'issueId': 'squat:excessive-depth', 'label': 'Excessive Squat Depth', 'count': 1},
+            ],
+        }})
+        body = _build_request_body(payload)
+        prompt_text = body['contents'][0]['parts'][0]['text']
+
+        self.assertIn('"repeatedSetPattern":{"sets":2,"countedPerSet":3,"uncountedPerSet":3}', prompt_text)
+        self.assertIn('"depthVaried":true', prompt_text)
+        self.assertNotIn('angleStats', prompt_text)
 
     def test_feedback_is_normalized_to_one_paragraph(self):
         payload = normalize_exercise_request({
@@ -229,7 +285,7 @@ class CoachFeedbackServiceTests(SimpleTestCase):
         self.assertEqual(set(feedback), {'feedbackParagraph'})
         self.assertNotIn('\n', feedback['feedbackParagraph'])
 
-    def test_feedback_is_limited_to_four_sentences(self):
+    def test_feedback_is_limited_to_three_sentences(self):
         payload = normalize_exercise_request({
             'exercise': 'squat',
             'summary': {'mistakes': {'Squat depth too shallow': 2}},
@@ -238,8 +294,29 @@ class CoachFeedbackServiceTests(SimpleTestCase):
             'feedbackParagraph': 'First sentence. Second sentence. Third sentence. Fourth sentence. Fifth sentence.',
         }, payload)
 
-        self.assertIn('Fourth sentence.', feedback['feedbackParagraph'])
+        self.assertIn('Third sentence.', feedback['feedbackParagraph'])
+        self.assertNotIn('Fourth sentence.', feedback['feedbackParagraph'])
         self.assertNotIn('Fifth sentence.', feedback['feedbackParagraph'])
+
+    def test_gemini_response_keeps_two_short_notes_in_recorded_issue_order(self):
+        issues = [
+            {'issueId': 'squat:insufficient-depth', 'label': 'Incomplete Squat Depth', 'count': 9},
+            {'issueId': 'squat:incomplete-return', 'label': 'Incomplete Squat', 'count': 7},
+            {'issueId': 'squat:excessive-depth', 'label': 'Excessive Squat Depth', 'count': 1},
+        ]
+        payload = normalize_exercise_request({'exercise': 'squat', 'summary': {'formIssues': issues}})
+        response = _normalize_feedback({
+            'feedbackParagraph': ' '.join(['Specific'] * 52),
+            'issueFeedback': [
+                {'issueId': issue['issueId'], 'advice': ' '.join(['Cue'] * 24)} for issue in reversed(issues)
+            ],
+        }, payload)
+
+        self.assertLessEqual(len(response['feedbackParagraph'].split()), 45)
+        self.assertEqual([note['issueId'] for note in response['issueFeedback']], [
+            'squat:insufficient-depth', 'squat:incomplete-return',
+        ])
+        self.assertTrue(all(len(note['advice'].split()) <= 18 for note in response['issueFeedback']))
 
     def test_legacy_sectioned_feedback_is_combined(self):
         payload = normalize_exercise_request({'exercise': 'squat'})

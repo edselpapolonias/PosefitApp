@@ -27,7 +27,7 @@ import CameraInactivityOverlay, { CameraCancelledSession } from '../../../compon
 import CameraSessionAction from '../../../components/CameraSessionAction';
 import CameraVoiceToggle from '../../../components/CameraVoiceToggle';
 import CameraCoachingCue from '../../../components/CameraCoachingCue';
-import CameraWorkoutStrip, { CameraRestOverlay, CameraSetupGuide, CameraWorkoutAnnouncement } from '../../../components/CameraWorkoutStrip';
+import { CameraFeedbackPanel, CameraProgressCards, CameraRestOverlay, CameraSetupGuide, CameraWorkoutAnnouncement } from '../../../components/CameraWorkoutPanels';
 import useCameraInactivity from '../../../hooks/useCameraInactivity';
 import ExerciseReadinessButton, { describeExerciseStartError } from '../../../components/ExerciseReadinessCheck';
 import WorkoutExitGuard from '../../../components/WorkoutExitGuard';
@@ -124,7 +124,6 @@ export default function SquatCameraPage() {
     const deepestAngleRef = useRef(180);    // deepest angle in current squat cycle
     const hadAttemptRef = useRef(false);    // did the user descend enough to count?
     const additionalIssuesRef = useRef([]); // Reporting only; never changes rep validity.
-    const formIssuesRef = useRef({});       // form issues detected during cycle
 
     // Workout Set/Rep/Rest Tracking
     const [currentSet, setCurrentSet] = useState(1);
@@ -197,7 +196,7 @@ export default function SquatCameraPage() {
 
     const resetSquatCycleTracking = useCallback(() => {
         if (hadAttemptRef.current) {
-            const reasons = determineIncorrectReason(deepestAngleRef.current, formIssuesRef.current)
+            const reasons = determineIncorrectReason(deepestAngleRef.current)
                 .filter((reason) => reason !== 'Poor form detected');
             additionalIssuesRef.current.push({ reasons: [...reasons, 'Squat was not completed by returning to standing'] });
         }
@@ -206,7 +205,6 @@ export default function SquatCameraPage() {
         repWasGoodRef.current = false;
         deepestAngleRef.current = 180;
         hadAttemptRef.current = false;
-        formIssuesRef.current = {};
     }, []);
 
     const syncLiveState = useCallback((analysis) => {
@@ -326,7 +324,7 @@ export default function SquatCameraPage() {
             : sessionTime;
         const reportAttempts = [...badRepsRef.current, ...additionalIssuesRef.current];
         if (hadAttemptRef.current) {
-            const reasons = determineIncorrectReason(deepestAngleRef.current, formIssuesRef.current)
+            const reasons = determineIncorrectReason(deepestAngleRef.current)
                 .filter((reason) => reason !== 'Poor form detected');
             reportAttempts.push({ reasons: [...reasons, 'Squat was not completed by returning to standing'] });
         }
@@ -452,7 +450,6 @@ export default function SquatCameraPage() {
             holdRef.current = createRepHold();
             deepestAngleRef.current = 180;
             hadAttemptRef.current = false;
-            formIssuesRef.current = {};
         }
 
 
@@ -472,19 +469,11 @@ export default function SquatCameraPage() {
             analysis.feedbackDetail = holdFeedback(holdRef.current);
         }
 
-        // Detect form issues continuously during the squat
-        if (newPhase === 'bottom' || newPhase === 'descending') {
-            // Uneven legs: >10° difference between left and right knee angles (only in bilateral mode)
-            if (analysis.isBilateral && Math.abs(analysis.leftAngle - analysis.rightAngle) > 10) {
-                formIssuesRef.current.unevenLegs = true;
-            }
-        }
-
         // Count rep when the user reaches 'standing' from any other phase
         const reachedStanding = newPhase === 'standing' && prevPhase !== 'standing';
         if (reachedStanding && hadAttemptRef.current) {
             if (repWasGoodRef.current) {
-                const detectedReasons = determineIncorrectReason(deepestAngleRef.current, formIssuesRef.current)
+                const detectedReasons = determineIncorrectReason(deepestAngleRef.current)
                     .filter((reason) => reason !== 'Poor form detected');
                 if (detectedReasons.length) additionalIssuesRef.current.push({ reasons: detectedReasons });
                 // ✓ GOOD REP — count it
@@ -505,10 +494,7 @@ export default function SquatCameraPage() {
                 }
             } else {
                 // ✗ INCORRECT REP — store with reasons
-                const reasons = squatAttemptReasons(holdRef.current, determineIncorrectReason(
-                    deepestAngleRef.current,
-                    formIssuesRef.current
-                ));
+                const reasons = squatAttemptReasons(holdRef.current, determineIncorrectReason(deepestAngleRef.current));
                 if (reasons[0] === HOLD_FAILURE_REASON) {
                     analysis.feedback = HOLD_FAILURE_REASON;
                     analysis.feedbackDetail = 'Maintain the bottom position continuously before standing.';
@@ -528,7 +514,6 @@ export default function SquatCameraPage() {
             repWasGoodRef.current = false;
             deepestAngleRef.current = 180;
             hadAttemptRef.current = false;
-            formIssuesRef.current = {};
         }
 
         phaseRef.current = newPhase;
@@ -567,8 +552,8 @@ export default function SquatCameraPage() {
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
 
-        canvas.width = results.image.width;
-        canvas.height = results.image.height;
+        if (canvas.width !== results.image.width) canvas.width = results.image.width;
+        if (canvas.height !== results.image.height) canvas.height = results.image.height;
 
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(results.image, 0, 0, canvas.width, canvas.height);
@@ -863,7 +848,14 @@ export default function SquatCameraPage() {
             <main className="camera-session__workspace" style={workoutLayoutStyle}>
 
                 {/* Left Panel */}
-                <aside className="camera-session__progress" style={leftPanelStyle}>
+                <aside aria-label="Set progress" className="camera-session__progress" style={leftPanelStyle}>
+                    <CameraProgressCards
+                        setNumber={displayedSet}
+                        totalSets={displayedTotalSets}
+                        progress={repsInSet}
+                        target={`of ${targetText}`}
+                        percent={Math.min(repsInSet / totalReps * 100, 100)}
+                    />
                     <div className="camera-session__metric" style={styles.panelCard}>
                         <p style={styles.panelLabel}>TOTAL REPS</p>
                         <p style={styles.panelBigValue}>{repCount}</p>
@@ -892,7 +884,6 @@ export default function SquatCameraPage() {
                         </div>
                     )}
 
-                    {/* Readiness / Feedback badge */}
                     {!isStarted && (
                         <div className="camera-session__prestart" style={styles.preStartOverlay}>
                             {isLoading ? (
@@ -924,35 +915,29 @@ export default function SquatCameraPage() {
                     )}
                 </section>
 
-                {isStarted && (
-                    <CameraWorkoutStrip
-                        setNumber={displayedSet}
-                        totalSets={displayedTotalSets}
-                        progress={`${repsInSet} of ${targetText}`}
-                        percent={Math.min((repsInSet / totalReps) * 100, 100)}
-                    >
-                        {!isResting && !workoutComplete && (trackingInterrupted ? (
-                            <CameraInactivityOverlay
-                                isCameraInterrupted={isCameraInterrupted}
-                                isCameraRecovering={isCameraRecovering}
-                                isPersonMissing={bodyReadiness === 'no_person'}
-                                isWarningVisible={inactivityWarningVisible}
-                                remainingSeconds={inactivityRemainingSeconds}
-                                onSave={hasProgress() ? endSession : undefined}
-                                onBackToSetup={() => navigate(backPath)}
-                            />
-                        ) : (
-                            <CameraCoachingCue
-                                feedback={isTracking ? feedback || 'Waiting for a reading' : positioningCue}
-                                detail={isTracking ? feedbackDetail : ''}
-                                tone={isTracking && feedback ? sqClassification : 'neutral'}
-                            />
-                        ))}
-                    </CameraWorkoutStrip>
-                )}
-
                 {/* Right Panel */}
                 <aside className="camera-session__insights" style={rightPanelStyle}>
+                    {isStarted && (
+                        <CameraFeedbackPanel paused={isResting || workoutComplete}>
+                            {trackingInterrupted ? (
+                                <CameraInactivityOverlay
+                                    isCameraInterrupted={isCameraInterrupted}
+                                    isCameraRecovering={isCameraRecovering}
+                                    isPersonMissing={bodyReadiness === 'no_person'}
+                                    isWarningVisible={inactivityWarningVisible}
+                                    remainingSeconds={inactivityRemainingSeconds}
+                                    onSave={hasProgress() ? endSession : undefined}
+                                    onBackToSetup={() => navigate(backPath)}
+                                />
+                            ) : (
+                                <CameraCoachingCue
+                                    feedback={isTracking ? feedback || 'Waiting for a reading' : positioningCue}
+                                    detail={isTracking ? feedbackDetail : ''}
+                                    tone={isTracking && feedback ? sqClassification : 'neutral'}
+                                />
+                            )}
+                        </CameraFeedbackPanel>
+                    )}
                     {isStarted && !workoutComplete && <CameraSetupGuide>{positionGuide}</CameraSetupGuide>}
                     <div className="camera-session__insight-card" style={styles.anglesPanel}>
                         <p style={styles.panelLabel}>{isTracking ? 'Live angles' : hasAngleReading ? 'Last reading' : 'Knee angles'}{hasAngleReading && !isBilateralMode && ' (Profile)'}</p>
@@ -1023,7 +1008,7 @@ const styles = {
     video: { width: '100%', height: '100%', display: 'block' },
     canvas: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
 
-    preStartOverlay: { position: 'absolute', inset: 0, background: 'rgba(255,255,255,0.95)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 20 },
+    preStartOverlay: { position: 'absolute', inset: 0, background: 'rgba(255,255,255,0.95)', display: 'flex', justifyContent: 'center', zIndex: 20 },
     loadingBox: { textAlign: 'center' },
     spinner: { width: '48px', height: '48px', border: '4px solid #E6E8E6', borderTop: '4px solid #F15025', borderRadius: '50%', animation: 'spin 0.8s linear infinite', margin: '0 auto 16px' },
     loadingText: { color: '#222', fontSize: '16px', fontWeight: 600 },

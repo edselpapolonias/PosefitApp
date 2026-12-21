@@ -24,7 +24,7 @@ import CameraInactivityOverlay, { CameraCancelledSession } from '../../../compon
 import CameraSessionAction from '../../../components/CameraSessionAction';
 import CameraVoiceToggle from '../../../components/CameraVoiceToggle';
 import CameraCoachingCue from '../../../components/CameraCoachingCue';
-import CameraWorkoutStrip, { CameraRestOverlay, CameraSetupGuide, CameraWorkoutAnnouncement } from '../../../components/CameraWorkoutStrip';
+import { CameraFeedbackPanel, CameraProgressCards, CameraRestOverlay, CameraSetupGuide, CameraWorkoutAnnouncement } from '../../../components/CameraWorkoutPanels';
 import useCameraInactivity from '../../../hooks/useCameraInactivity';
 import ExerciseReadinessButton, { describeExerciseStartError } from '../../../components/ExerciseReadinessCheck';
 import WorkoutExitGuard from '../../../components/WorkoutExitGuard';
@@ -346,7 +346,8 @@ export default function LegRaiseCameraPage() {
     const canvas = canvasRef.current;
     const context = canvas?.getContext('2d');
     if (!canvas || !context || !results?.image) return;
-    canvas.width = results.image.width; canvas.height = results.image.height;
+    if (canvas.width !== results.image.width) canvas.width = results.image.width;
+    if (canvas.height !== results.image.height) canvas.height = results.image.height;
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.drawImage(results.image, 0, 0, canvas.width, canvas.height);
     const readiness = validateLegRaisePosition(results.poseLandmarks);
@@ -477,7 +478,14 @@ export default function LegRaiseCameraPage() {
       />
 
       <main className="camera-session__workspace" style={styles.workspace}>
-        <aside className="camera-session__progress" style={styles.panel}>
+        <aside aria-label="Set progress" className="camera-session__progress" style={styles.panel}>
+          <CameraProgressCards
+            setNumber={displayedSet}
+            totalSets={displayedTotalSets}
+            progress={setCompletedReps}
+            target={`of ${targetText}`}
+            percent={Math.min(setCompletedReps / targetReps * 100, 100)}
+          />
           <Metric label="TOTAL VALID" value={totalCompletedReps} /><Metric label="FORM ACCURACY" value={started ? `${sessionAccuracy}%` : '—'} />
         </aside>
         <section className="camera-session__camera" aria-label="Camera preview" style={styles.camera}>
@@ -488,29 +496,24 @@ export default function LegRaiseCameraPage() {
           {!started && <div className="camera-session__prestart" style={styles.prestart}>{loading ? <div><div style={styles.spinner} /><p>Loading Pose Detection...</p></div> : <div className="camera-session__start-card" style={styles.startCard}><span className="camera-session__start-icon"><i className="fa-solid fa-person" /></span><p className="camera-session__start-eyebrow">PoseFit Live Coaching</p><h2>Ready for Leg Raises?</h2><div className="camera-session__plan"><span><strong>{targetReps}</strong> reps</span><span><strong>{workoutContext ? `Set ${displayedSet}/${displayedTotalSets}` : targetSets}</strong> {workoutContext ? `round ${workoutContext.currentRound}` : 'sets'}</span><span><strong>{restSeconds}s</strong> rest</span></div><div className="camera-session__position-guide">{positionGuide}</div>{cameraError && <p className="camera-session__camera-error">{cameraError}</p>}<ExerciseReadinessButton videoRef={videoRef} exerciseName="Leg Raise" onReady={startCamera} /></div>}</div>}
         </section>
 
-        {started && (
-          <CameraWorkoutStrip
-            setNumber={displayedSet}
-            totalSets={displayedTotalSets}
-            progress={`${setCompletedReps} of ${targetText}`}
-            percent={Math.min(setCompletedReps / targetReps * 100, 100)}
-          >
-            {!resting && !complete && (trackingInterrupted ? (
-              <CameraInactivityOverlay
-                isCameraInterrupted={isCameraInterrupted}
-                isCameraRecovering={isCameraRecovering}
-                isPersonMissing={position === 'no_person'}
-                isWarningVisible={inactivityWarningVisible}
-                remainingSeconds={inactivityRemainingSeconds}
-                onSave={hasProgress() ? endSession : undefined}
-                onBackToSetup={() => navigate(backPath)}
-              />
-            ) : (
-              <CameraCoachingCue feedback={feedback} detail={feedbackDetail} tone={isTracking ? classification : 'neutral'} />
-            ))}
-          </CameraWorkoutStrip>
-        )}
         <aside className="camera-session__insights" style={styles.panel}>
+          {started && (
+            <CameraFeedbackPanel paused={resting || complete}>
+              {trackingInterrupted ? (
+                <CameraInactivityOverlay
+                  isCameraInterrupted={isCameraInterrupted}
+                  isCameraRecovering={isCameraRecovering}
+                  isPersonMissing={position === 'no_person'}
+                  isWarningVisible={inactivityWarningVisible}
+                  remainingSeconds={inactivityRemainingSeconds}
+                  onSave={hasProgress() ? endSession : undefined}
+                  onBackToSetup={() => navigate(backPath)}
+                />
+              ) : (
+                <CameraCoachingCue feedback={feedback} detail={feedbackDetail} tone={isTracking ? classification : 'neutral'} />
+              )}
+            </CameraFeedbackPanel>
+          )}
           {started && !complete && <CameraSetupGuide>{positionGuide}</CameraSetupGuide>}
           <div className="camera-session__insight-card" style={styles.card}><p style={styles.label}>FORM ANGLES</p><Row label="Visible side" value={isTracking ? activeSide : '—'} /><Row label="Hip flexion" value={isTracking ? `${hipFlexion}°` : '—'} /><Row label="Knee" value={isTracking ? `${kneeAngle}°` : '—'} /></div>
           <div className="camera-session__insight-card camera-session__legend" style={styles.card}><p style={styles.label}>MOVEMENT</p><Row label="Phase" value={isTracking ? phase.replace('_', ' ') : '—'} /><Row label="Raised target" value={`${LEG_RAISE_HIP.effectiveMin}°–${LEG_RAISE_HIP.effectiveMax}°`} /><Row label="Knee extension" value={`≥ ${LEG_RAISE_KNEE.extensionMin}°`} /></div>
@@ -535,7 +538,7 @@ const styles = {
   small: { margin: '3px 0 0', color: '#667085', fontSize: 11, fontWeight: 600 },
   camera: { position: 'relative', minWidth: 0, minHeight: 0, height: '100%', overflow: 'hidden', background: '#000', borderRadius: 16 },
   media: { width: '100%', height: '100%', display: 'block' },
-  prestart: { position: 'absolute', inset: 0, zIndex: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center' },
+  prestart: { position: 'absolute', inset: 0, zIndex: 20, display: 'flex', justifyContent: 'center', textAlign: 'center' },
   startCard: { maxWidth: 370, padding: 32 },
   spinner: { width: 46, height: 46, margin: '0 auto 15px', border: '4px solid #e6e8e6', borderTopColor: '#f25717', borderRadius: '50%', animation: 'spin .8s linear infinite' },
   row: { display: 'flex', justifyContent: 'space-between', gap: 10, marginBottom: 8, color: '#667085', fontSize: 11, textTransform: 'capitalize' },

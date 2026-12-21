@@ -1,18 +1,32 @@
 import React from 'react';
 import { formatTime } from '../utils/formatters';
 
-export default function CameraWorkoutStrip({ setNumber, totalSets, progress, percent, holdStatus, children }) {
+export function CameraProgressCards({ setNumber, totalSets, label = 'Reps', progress, target, status, percent }) {
   return (
-    <section className="camera-session__workout-strip" aria-label="Current set and coaching">
-      <div className="camera-session__set-progress">
-        <span>Set {setNumber} of {totalSets}</span>
-        <strong>{progress}</strong>
-        {holdStatus && <span>{holdStatus}</span>}
+    <>
+      <div className="camera-session__metric camera-session__target-card">
+        <p className="camera-session__target-label">Set</p>
+        <p className="camera-session__target-value">{setNumber}</p>
+        <p className="camera-session__target-detail">of {totalSets} {totalSets === 1 ? 'set' : 'sets'}</p>
+      </div>
+      <section className="camera-session__metric camera-session__target-card" aria-label={label}>
+        <p className="camera-session__target-label">{label}</p>
+        <p className="camera-session__target-value">{progress}</p>
+        {target && <p className="camera-session__target-detail">{target}</p>}
+        {status && <p className="camera-session__target-detail">{status}</p>}
         <div className="camera-session__progress-track" aria-hidden="true">
           <span style={{ width: percent + '%' }} />
         </div>
-      </div>
-      {children}
+      </section>
+    </>
+  );
+}
+
+export function CameraFeedbackPanel({ paused, children }) {
+  return (
+    <section className="camera-session__insight-card camera-session__live-feedback" aria-label="Live feedback">
+      <p className="camera-session__target-label">Live feedback</p>
+      {paused ? <p className="camera-session__coaching-note">Coaching paused</p> : children}
     </section>
   );
 }

@@ -28,6 +28,7 @@ function normalizeFeedback(feedback) {
         issueFeedback: Array.isArray(feedback.issueFeedback) ? feedback.issueFeedback : [],
         source: normalizeText(feedback.source),
         model: normalizeText(feedback.model),
+        ...(Number.isInteger(feedback.coachingVersion) && { coachingVersion: feedback.coachingVersion }),
     } : null;
 }
 
@@ -96,8 +97,10 @@ export async function fetchSquatCoachFeedback(stats) {
     return normalizeFeedback(response.data?.feedback);
 }
 
-export async function fetchSessionCoachFeedback(sessionResult) {
-    if (sessionResult?.feedback) return sessionResult.feedback;
+export async function fetchSessionCoachFeedback(sessionResult, { refresh = false } = {}) {
+    if (!refresh && sessionResult?.feedback && sessionResult.feedback.source !== 'detector_fallback') {
+        return sessionResult.feedback;
+    }
 
     const formIssues = normalizeFormIssues(sessionResult.formIssues, sessionResult.exercise?.id);
     const mistakes = Object.fromEntries(

@@ -1,8 +1,8 @@
 import React, { useId, useRef, useState } from 'react';
 import ExerciseDemoModal from './ExerciseDemoModal';
 import { exerciseDemonstrations } from '../exercises/demonstrationVideos';
-import { formIssueCoaching, groupOpposingCoaching } from '../services/formIssues';
-import { hasEvaluatedMovement } from '../services/summaryService';
+import { formIssueCoaching, groupOpposingCoaching, isRetiredFormIssue } from '../services/formIssues';
+import { GEMINI_COACHING_VERSION, hasEvaluatedMovement } from '../services/summaryService';
 import './SessionCoaching.css';
 
 const defaultCue = 'Review the exercise instructions before your next session.';
@@ -73,7 +73,7 @@ function IssueNotes({ issues }) {
   );
 }
 
-export default function SessionCoaching({ session, feedback = session.feedback, status = null, syncStatus, onRetrySync, className }) {
+export default function SessionCoaching({ session, feedback = session.feedback, status = null, syncStatus, onRetrySync, onRefreshCoaching, className, focusFirst = false }) {
   const headingId = useId();
   const notesToggle = useRef(null);
   const [showDemonstration, setShowDemonstration] = useState(false);
@@ -81,7 +81,7 @@ export default function SessionCoaching({ session, feedback = session.feedback, 
   const exerciseName = session.exerciseName || session.exercise?.name;
   const demonstration = exerciseDemonstrations.get(exerciseId);
   const issues = (Array.isArray(session.formIssues) ? session.formIssues : [])
-    .filter((issue) => issue?.label || issue?.type)
+    .filter((issue) => (issue?.label || issue?.type) && !isRetiredFormIssue(exerciseId, issue))
     .sort((a, b) => (Number(b.count) || 0) - (Number(a.count) || 0));
   const formIssues = [];
   const cameraIssues = [];
@@ -109,6 +109,11 @@ export default function SessionCoaching({ session, feedback = session.feedback, 
     const text = advice.trim();
     return text === (issue.cue || defaultCue) ? '' : text;
   };
+  const hasGeminiFeedback = feedback?.source === 'gemini';
+  const takeaway = hasGeminiFeedback && feedback.coachingVersion >= GEMINI_COACHING_VERSION
+    ? feedback.feedbackParagraph
+    : '';
+  const canRefresh = hasGeminiFeedback && !takeaway && onRefreshCoaching && focus;
   const cue = focus?.cue || defaultCue;
   const moreAdvice = focus ? adviceFor(focus) : '';
   const moreIssues = otherIssues.map((issue) => ({ ...issue, generatedAdvice: adviceFor(issue) }));
@@ -116,20 +121,36 @@ export default function SessionCoaching({ session, feedback = session.feedback, 
   const noteCountLabel = countLabel(noteCount, status === 'ready' ? 'new coaching note' : 'coaching note');
   let statusMessage = {
     loading: 'Checking for additional coaching…',
+    refreshing: 'Updating Gemini coaching…',
+    'refresh-error': 'Gemini could not update the coaching. The saved notes are still available.',
     unavailable: 'Additional coaching is unavailable. Your recorded cue is above.',
-    ready: noteCount ? 'Additional coaching is available in More form notes.' : 'Coaching check complete.',
+    ready: takeaway ? 'Gemini coaching is ready.' : noteCount ? 'Additional coaching is available in More form notes.' : 'Coaching check complete.',
   }[status];
-  const showSync = noteCount > 0 && Boolean(syncStatus);
+  const showSync = Boolean((noteCount > 0 || takeaway) && syncStatus);
   if (showSync) {
     statusMessage = syncStatus === 'error'
       ? 'Your coaching is available here. The update to History couldn’t be confirmed.'
       : 'Additional coaching is available. Saving the notes to History…';
   }
 
+  const geminiCoaching = (takeaway || canRefresh) && (
+    <div className="session-coaching__gemini">
+      <h3>Gemini coaching</h3>
+      {takeaway && <p>{takeaway}</p>}
+      {canRefresh && (
+        <button type="button" className="session-coaching__retry" onClick={onRefreshCoaching} disabled={status === 'refreshing'}>
+          Refresh Gemini coaching
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <section className={`session-coaching ${className}`} aria-labelledby={headingId}>
       <h2 id={headingId}><i className="fa-solid fa-message" aria-hidden="true" />Session Feedback</h2>
       <div className="session-coaching__content">
+        {!focusFirst && geminiCoaching}
+
         {empty && (
           <div className="session-coaching__empty">
             <h3>{empty.title}</h3>
@@ -139,17 +160,22 @@ export default function SessionCoaching({ session, feedback = session.feedback, 
         )}
 
         {focus && (
-          <>
-            <div className="session-coaching__focus">
-              <div className="session-coaching__cue-row">
-                <div className="session-coaching__cue-copy">
-                  <h3 className="session-coaching__focus-heading">Next-session focus</h3>
-                  <p className="session-coaching__cue">{cue}</p>
-                  <IssueEvidence issue={focus} />
-                </div>
-                {watchDemonstration}
+          <div className="session-coaching__focus">
+            <div className="session-coaching__cue-row">
+              <div className="session-coaching__cue-copy">
+                <h3 className="session-coaching__focus-heading">Next-session focus</h3>
+                <p className="session-coaching__cue">{cue}</p>
+                <IssueEvidence issue={focus} />
               </div>
+              {watchDemonstration}
             </div>
+          </div>
+        )}
+
+        {focusFirst && geminiCoaching}
+
+        {focus && (
+          <>
             {(moreIssues.length > 0 || moreAdvice || focus.observations) && (
               <details className="session-coaching__more">
                 <summary ref={notesToggle}>More form notes{noteCountLabel && <span className="session-coaching__note-count">{noteCountLabel}</span>}</summary>
@@ -179,6 +205,7 @@ export default function SessionCoaching({ session, feedback = session.feedback, 
       </div>
       {showDemonstration && demonstration && (
         <ExerciseDemoModal
+          layout="summary"
           exerciseName={exerciseName || 'Exercise'}
           {...demonstration}
           focusLabel={focus?.label || focus?.type}

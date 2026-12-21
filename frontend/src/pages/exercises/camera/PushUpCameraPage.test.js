@@ -168,13 +168,15 @@ test('cancels without creating a summary when no progress was recorded', async (
 });
 
 
-test('puts progress and coaching together and announces camera interruption and recovery', async () => {
+test('keeps progress visible during camera interruption and recovery', async () => {
   mockTargetReps = 3;
   await startSession();
   recordRep();
 
-  const coaching = within(screen.getByRole('region', { name: 'Current set and coaching' }));
-  expect(coaching.getByText('1 of 3 reps')).toBeVisible();
+  const coaching = within(screen.getByRole('region', { name: 'Live feedback' }));
+  const reps = within(screen.getByRole('region', { name: 'Reps' }));
+  expect(reps.getByText('1')).toBeVisible();
+  expect(reps.getByText('of 3 reps')).toBeVisible();
   expect(coaching.getByText('Good alignment')).toBeVisible();
   expect(screen.getByRole('status')).toHaveTextContent('Body tracking active.');
 
@@ -197,7 +199,7 @@ test('puts progress and coaching together and announces camera interruption and 
   expect(coaching.queryByText('Good alignment')).not.toBeInTheDocument();
 
   recordRep();
-  expect(coaching.getByText('2 of 3 reps')).toBeVisible();
+  expect(reps.getByText('2')).toBeVisible();
   expect(screen.getByRole('status')).toHaveTextContent('Body tracking active.');
 });
 
@@ -255,7 +257,7 @@ test('retains the voice preference across plan exercises and displays the count 
   };
   const next = await startSession(<LungeCameraPage />);
   const mutedVoice = screen.getByRole('button', { name: 'Voice coaching', pressed: false });
-  const progress = within(screen.getByRole('region', { name: 'Current set and coaching' }));
+  const progress = within(screen.getByRole('region', { name: 'Reps' }));
   recordLunge('left');
   recordLunge('left');
   recordLunge('right');

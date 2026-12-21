@@ -1,7 +1,7 @@
 import { fetchSessionCoachFeedback } from './aiCoachService';
 import { formIssueCoaching } from './formIssues';
 import { saveSessionAndGetComparison } from './sessionHistoryService';
-import { readSessionFeedback, updateStoredSessionFeedback } from './summaryService';
+import { GEMINI_COACHING_VERSION, readSessionFeedback, updateStoredSessionFeedback } from './summaryService';
 
 const pendingKey = 'posefitPendingCoachingSaves';
 const entries = new Map();
@@ -71,25 +71,31 @@ export function hasPendingCoachingSave(sessionId, owner) {
   return pendingSaves().includes(keyFor(sessionId, owner));
 }
 
-export function requestSessionCoaching(session, owner) {
-  if (session.feedback || readSessionFeedback(session.id)) return null;
+export function requestSessionCoaching(session, owner, { refresh = false } = {}) {
+  const savedFeedback = [session.feedback, readSessionFeedback(session.id)];
+  if (!refresh && savedFeedback.some((feedback) => feedback && feedback.source !== 'detector_fallback')) return null;
   if (!session.formIssues.some((issue) => !formIssueCoaching(session.exercise?.id, issue).cameraSetup)) return null;
 
   const key = keyFor(session.id, owner);
   const entry = getEntry(key);
   if (entry.request) return entry.request;
 
-  publish(entry, { status: 'loading' });
-  entry.request = fetchSessionCoachFeedback(session)
+  publish(entry, { status: refresh ? 'refreshing' : 'loading' });
+  const fetchFeedback = refresh ? fetchSessionCoachFeedback(session, { refresh: true }) : fetchSessionCoachFeedback(session);
+  entry.request = fetchFeedback
     .then((feedback) => {
       if (sessionCoachingOwner() !== owner) return null;
       const generated = feedback && feedback.source !== 'detector_fallback';
+      if (refresh && (!generated || !(feedback.coachingVersion >= GEMINI_COACHING_VERSION))) {
+        publish(entry, { status: 'refresh-error' });
+        return null;
+      }
       if (feedback) updateStoredSessionFeedback(session.id, feedback);
       if (generated) markPending(key, true);
       publish(entry, { feedback, status: generated ? 'ready' : 'unavailable' });
       return generated ? feedback : null;
     }, () => {
-      publish(entry, { status: 'unavailable' });
+      publish(entry, { status: refresh ? 'refresh-error' : 'unavailable' });
       return null;
     })
     .finally(() => {

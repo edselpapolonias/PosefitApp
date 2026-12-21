@@ -24,14 +24,6 @@
       ]
     },
     {
-      "issueId": "squat:uneven-legs",
-      "label": "Uneven Leg Movement",
-      "advice": "Keep both knees bending evenly throughout the movement.",
-      "aliases": [
-        "Uneven leg movement"
-      ]
-    },
-    {
       "issueId": "squat:short-hold",
       "label": "Bottom Hold Too Short",
       "advice": "Hold the valid bottom position for at least one second before rising.",

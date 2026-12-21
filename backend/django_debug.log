@@ -818,3 +818,12 @@
 [2026-12-21T22:10:50.442994] Login attempt: username=admin
 [2026-12-21T22:10:51.707041] Authentication result for admin: SUCCESS
 [2026-12-21T22:10:51.836225] Login session started for admin
+[2026-12-21T22:31:28.443731] Gemini coach feedback failed [model_not_found]: Gemini request failed with HTTP 404: {
+  "error": {
+    "code": 404,
+    "message": "This model models/gemini-2.5-flash-lite is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).",
+    "status": "NOT_FOUND"
+  }
+}
+
+[2026-12-21T23:05:35.576324] Gemini coach feedback failed [provider_error]: Gemini model gemini-3.8-flash returned HTTP 503.

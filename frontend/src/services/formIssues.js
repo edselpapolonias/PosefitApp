@@ -28,6 +28,14 @@ function findIssueDefinition(definitions, issue, type) {
     || [item.label, ...item.aliases].some((alias) => key(alias) === key(type)));
 }
 
+export function isRetiredFormIssue(exerciseId, issue) {
+  return exerciseId === 'squat' && (
+    issue?.issueId === 'squat:uneven-legs'
+    || key(issue?.type) === 'uneven leg movement'
+    || key(issue?.label) === 'uneven leg movement'
+  );
+}
+
 export function formIssueCoaching(exerciseId, issue) {
   const definition = findIssueDefinition(catalog[exerciseId] || [], issue, issue.label || issue.type);
   return {
@@ -68,7 +76,7 @@ export function normalizeFormIssues(raw = [], exercise = '') {
   entries.forEach((entry) => {
     const type = String(entry?.type || entry?.label || '').trim();
     const count = Math.floor(Number(entry?.count));
-    if (!type || !Number.isFinite(count) || count <= 0) return;
+    if (!type || !Number.isFinite(count) || count <= 0 || isRetiredFormIssue(exerciseId, entry)) return;
     const definition = findIssueDefinition(definitions, entry, type);
     const issueId = definition?.issueId || `${exerciseId}:recorded:${key(type)}`;
     const previous = grouped.get(issueId);

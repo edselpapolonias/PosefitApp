@@ -3,13 +3,13 @@ import { calculateAccuracy } from '../utils/statistics';
 
 export const LATEST_SESSION_RESULT_KEY = 'posefitLatestSessionResult';
 export const SESSION_FEEDBACK_CACHE_KEY = 'posefitSessionFeedbackById';
+export const GEMINI_COACHING_VERSION = 3;
 
 export const SUMMARY_REASON_ICONS = {
     'Squat depth too shallow': '📏',
     'Not deep enough': '⬇️',
     'Too deep - risk of injury': '⚠️',
     'Slightly too deep': '↕️',
-    'Uneven leg movement': '🦵',
     'Poor form detected': '❌',
 };
 
@@ -104,10 +104,13 @@ function normalizeSessionFeedback(feedback) {
     ].filter(Boolean).join(' ');
 
     const source = feedbackText(feedback.source);
+    const model = feedbackText(feedback.model);
     return feedbackParagraph ? {
         feedbackParagraph,
         issueFeedback: Array.isArray(feedback.issueFeedback) ? feedback.issueFeedback : [],
         ...(source && { source }),
+        ...(model && { model }),
+        ...(Number.isInteger(feedback.coachingVersion) && { coachingVersion: feedback.coachingVersion }),
     } : null;
 }
 

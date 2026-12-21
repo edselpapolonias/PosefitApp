@@ -5,12 +5,12 @@ import axios from 'axios';
 
 jest.mock('axios');
 
-test('groups aliases, keeps all issues, sorts frequency and survives storage', () => {
+test('groups aliases, omits the retired Squat flag, and survives storage', () => {
   const result = createSessionResult({ exercise: { id: 'squat' }, correctReps: 8, incorrectReps: 2,
     formIssues: [{ type: 'Squat depth too shallow', count: 2 }, { type: 'Not deep enough', count: 3 },
       { type: 'Uneven leg movement', count: 1 }, { type: 'Hold for one second.', count: 2 }] });
   expect(result.formIssues.map((issue) => [issue.issueId, issue.count])).toEqual([
-    ['squat:insufficient-depth', 5], ['squat:short-hold', 2], ['squat:uneven-legs', 1],
+    ['squat:insufficient-depth', 5], ['squat:short-hold', 2],
   ]);
   expect(result.accuracy).toBe(80);
   saveLatestSessionResult(result);
@@ -29,7 +29,7 @@ test.each([
   expect(normalizeFormIssues(issues, exercise)).toEqual(issues);
 });
 
-test('empty sessions stay empty and all normalized issues reach Gemini', async () => {
+test('empty sessions stay empty and only supported issues reach Gemini', async () => {
   expect(normalizeFormIssues([], 'squat')).toEqual([]);
   axios.post.mockResolvedValue({ data: { feedback: { feedbackParagraph: 'Session recorded.' } } });
   const session = createSessionResult({ exercise: { id: 'squat' }, formIssues: {
@@ -38,5 +38,5 @@ test('empty sessions stay empty and all normalized issues reach Gemini', async (
   await fetchSessionCoachFeedback(session);
   const payload = axios.post.mock.calls[0][1];
   expect(payload.summary.formIssues).toEqual(session.formIssues);
-  expect(Object.keys(payload.summary.mistakes)).toHaveLength(3);
+  expect(Object.keys(payload.summary.mistakes)).toHaveLength(2);
 });

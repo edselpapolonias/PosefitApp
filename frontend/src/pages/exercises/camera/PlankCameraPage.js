@@ -23,7 +23,7 @@ import CameraInactivityOverlay, { CameraCancelledSession } from '../../../compon
 import CameraSessionAction from '../../../components/CameraSessionAction';
 import CameraVoiceToggle from '../../../components/CameraVoiceToggle';
 import CameraCoachingCue from '../../../components/CameraCoachingCue';
-import CameraWorkoutStrip, { CameraRestOverlay, CameraSetupGuide, CameraWorkoutAnnouncement } from '../../../components/CameraWorkoutStrip';
+import { CameraFeedbackPanel, CameraProgressCards, CameraRestOverlay, CameraSetupGuide, CameraWorkoutAnnouncement } from '../../../components/CameraWorkoutPanels';
 import useCameraInactivity from '../../../hooks/useCameraInactivity';
 import ExerciseReadinessButton, { describeExerciseStartError } from '../../../components/ExerciseReadinessCheck';
 import WorkoutExitGuard from '../../../components/WorkoutExitGuard';
@@ -398,8 +398,8 @@ export default function PlankCameraPage() {
     const canvas = canvasRef.current;
     const context = canvas?.getContext('2d');
     if (!canvas || !context || !results?.image) return;
-    canvas.width = results.image.width;
-    canvas.height = results.image.height;
+    if (canvas.width !== results.image.width) canvas.width = results.image.width;
+    if (canvas.height !== results.image.height) canvas.height = results.image.height;
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.drawImage(results.image, 0, 0, canvas.width, canvas.height);
 
@@ -693,7 +693,16 @@ export default function PlankCameraPage() {
       />
 
       <main className="camera-session__workspace" style={plankStyles.cameraWrapper}>
-        <aside className="camera-session__progress" style={plankStyles.sidePanel}>
+        <aside aria-label="Set progress" className="camera-session__progress" style={plankStyles.sidePanel}>
+          <CameraProgressCards
+            setNumber={displayedSet}
+            totalSets={displayedTotalSets}
+            label="Counted hold"
+            progress={formatTime(currentHoldSeconds)}
+            target={`of ${formatTime(holdTimeSetting)}`}
+            status={!isResting && !workoutComplete ? holdStatus : undefined}
+            percent={Math.min((currentHoldSeconds / holdTimeSetting) * 100, 100)}
+          />
           <div className="camera-session__metric" style={plankStyles.panelCard}>
             <p style={plankStyles.panelLabel}>TOTAL HOLD</p>
             <p style={plankStyles.panelBigValue}>{formatTime(totalHoldSeconds)}</p>
@@ -749,31 +758,24 @@ export default function PlankCameraPage() {
           )}
         </section>
 
-        {isStarted && (
-          <CameraWorkoutStrip
-            setNumber={displayedSet}
-            totalSets={displayedTotalSets}
-            progress={`Counted hold ${currentHoldSeconds} of ${holdTimeSetting} s`}
-            percent={Math.min((currentHoldSeconds / holdTimeSetting) * 100, 100)}
-            holdStatus={!isResting && !workoutComplete ? holdStatus : undefined}
-          >
-            {!isResting && !workoutComplete && (trackingInterrupted ? (
-              <CameraInactivityOverlay
-                isCameraInterrupted={isCameraInterrupted}
-                isCameraRecovering={isCameraRecovering}
-                isPersonMissing={positionStatus === 'no_person'}
-                isWarningVisible={inactivityWarningVisible}
-                remainingSeconds={inactivityRemainingSeconds}
-                onSave={hasProgress() ? endSession : undefined}
-                onBackToSetup={() => navigate(backPath)}
-              />
-            ) : (
-              <CameraCoachingCue feedback={feedback} detail={feedbackDetail} tone={isTracking ? formTone : 'neutral'} />
-            ))}
-          </CameraWorkoutStrip>
-        )}
-
         <aside className="camera-session__insights" style={plankStyles.sidePanel}>
+          {isStarted && (
+            <CameraFeedbackPanel paused={isResting || workoutComplete}>
+              {trackingInterrupted ? (
+                <CameraInactivityOverlay
+                  isCameraInterrupted={isCameraInterrupted}
+                  isCameraRecovering={isCameraRecovering}
+                  isPersonMissing={positionStatus === 'no_person'}
+                  isWarningVisible={inactivityWarningVisible}
+                  remainingSeconds={inactivityRemainingSeconds}
+                  onSave={hasProgress() ? endSession : undefined}
+                  onBackToSetup={() => navigate(backPath)}
+                />
+              ) : (
+                <CameraCoachingCue feedback={feedback} detail={feedbackDetail} tone={isTracking ? formTone : 'neutral'} />
+              )}
+            </CameraFeedbackPanel>
+          )}
           {isStarted && !workoutComplete && <CameraSetupGuide>{positionGuide}</CameraSetupGuide>}
           <div className="camera-session__insight-card" style={plankStyles.insightCard}>
             <p style={plankStyles.panelLabel}>BODY ALIGNMENT</p>
@@ -829,7 +831,7 @@ const plankStyles = {
   cameraBox: { position: 'relative', minWidth: 0, minHeight: 0, height: '100%', overflow: 'hidden', background: '#000000', border: '1px solid #e6e8e6', borderRadius: '16px' },
   video: { width: '100%', height: '100%', display: 'block' },
   canvas: { position: 'absolute', inset: 0, width: '100%', height: '100%' },
-  preStartOverlay: { position: 'absolute', inset: 0, zIndex: 20, display: 'flex', alignItems: 'center', justifyContent: 'center' },
+  preStartOverlay: { position: 'absolute', inset: 0, zIndex: 20, display: 'flex', justifyContent: 'center' },
   loadingBox: { textAlign: 'center' },
   spinner: { width: '48px', height: '48px', margin: '0 auto 16px', border: '4px solid #e6e8e6', borderTopColor: '#9635e8', borderRadius: '50%', animation: 'spin 0.8s linear infinite' },
   loadingText: { color: '#222222', fontSize: '16px', fontWeight: 600 },

@@ -185,18 +185,71 @@
 }
 
 .camera-session__workspace {
-  grid-template-areas:
-    "metrics preview insights"
-    "metrics strip insights";
-  grid-template-rows: minmax(0, 1fr) auto;
-  row-gap: 10px !important;
+  grid-template-areas: "metrics preview insights";
+  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
   background: #f5f7fa;
 }
 
-.camera-session--before-start .camera-session__workspace {
-  grid-template-areas: "metrics preview insights";
-  grid-template-rows: minmax(0, 1fr);
+.camera-session__title > span:last-child {
+  min-width: 0;
+}
+
+.camera-session__title small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.camera-session__target-card,
+.camera-session__live-feedback {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #dfe5ed;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.camera-session__target-card {
+  border-color: #f3d0be;
+  background: #fff9f5;
+  text-align: center;
+}
+
+.camera-session__target-label {
+  margin: 0 0 4px;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.camera-session__target-value {
+  margin: 0;
+  color: var(--posefit-action, #a33814);
+  font-size: 1.65rem;
+  font-weight: 800;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.camera-session__target-detail,
+.camera-session__coaching-note {
+  margin: 5px 0 0;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.camera-session__target-detail {
+  font-weight: 600;
+}
+
+.camera-session__live-feedback > .camera-session__target-label {
+  margin-bottom: 8px;
 }
 
 .camera-session__progress {
@@ -207,39 +260,10 @@
   grid-area: insights;
 }
 
-.camera-session__workout-strip {
-  grid-area: strip;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(135px, 0.9fr) minmax(0, 2fr);
-  align-items: stretch;
-  gap: 10px;
-}
-
-.camera-session__set-progress {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 3px;
-  padding: 10px 12px;
-  color: #475569;
-  font-size: 13px;
-  font-weight: 600;
-  background: #fff;
-  border: 1px solid #dfe5ed;
-  border-radius: 10px;
-}
-
-.camera-session__set-progress strong {
-  color: #172033;
-  font-size: 17px;
-  line-height: 1.25;
-  font-variant-numeric: tabular-nums;
-}
-
 .camera-session__leg-progress {
   display: block;
+  font-size: 16px;
+  line-height: 1.4;
 }
 
 .camera-session__setup-guide {
@@ -346,6 +370,17 @@
 .camera-session__camera > video,
 .camera-session__camera > canvas {
   object-fit: contain;
+}
+
+.camera-session__camera > :is(video, canvas) {
+  position: absolute;
+  inset: 0;
+}
+
+.camera-session__camera .camera-session__prestart {
+  align-items: safe center;
+  overflow: auto;
+  padding: 12px;
 }
 
 .camera-session__camera::after {
@@ -680,7 +715,7 @@
 
   .camera-session__workspace {
     grid-template-columns: minmax(0, 1fr) !important;
-    grid-template-areas: "preview" "strip" "metrics" "insights";
+    grid-template-areas: "preview" "metrics" "insights";
     grid-template-rows: auto;
     align-items: start !important;
     overflow-y: auto !important;
@@ -694,9 +729,13 @@
   .camera-session__progress {
     height: auto !important;
     display: grid !important;
-    grid-template-columns: repeat(2, minmax(115px, 1fr));
+    grid-template-columns: repeat(4, minmax(105px, 1fr));
     overflow-x: auto !important;
     overflow-y: hidden !important;
+  }
+
+  .camera-session__live-feedback {
+    grid-column: 1 / -1;
   }
 
   .camera-session__camera {
@@ -780,10 +819,6 @@
     padding: 8px !important;
   }
 
-  .camera-session__workout-strip {
-    grid-template-columns: 1fr;
-  }
-
   .camera-session__camera {
     min-height: 330px !important;
   }
@@ -803,28 +838,6 @@
   .camera-session__position-guide {
     padding: 11px !important;
     margin-bottom: 14px !important;
-  }
-}
-
-@media (max-width: 900px), (max-height: 560px) {
-  .camera-session__workspace:has(.camera-session__start-card) {
-    overflow-y: auto !important;
-  }
-
-  .camera-session__camera:has(.camera-session__start-card) {
-    height: auto !important;
-    min-height: max-content !important;
-    aspect-ratio: auto;
-  }
-
-  .camera-session__camera:has(.camera-session__start-card) > video {
-    position: absolute;
-    inset: 0;
-  }
-
-  .camera-session__prestart:has(> .camera-session__start-card) {
-    position: relative !important;
-    padding: 12px;
   }
 }
 

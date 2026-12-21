@@ -22,7 +22,7 @@ import CameraInactivityOverlay, { CameraCancelledSession } from '../../../compon
 import CameraSessionAction from '../../../components/CameraSessionAction';
 import CameraVoiceToggle from '../../../components/CameraVoiceToggle';
 import CameraCoachingCue from '../../../components/CameraCoachingCue';
-import CameraWorkoutStrip, { CameraRestOverlay, CameraSetupGuide, CameraWorkoutAnnouncement } from '../../../components/CameraWorkoutStrip';
+import { CameraFeedbackPanel, CameraProgressCards, CameraRestOverlay, CameraSetupGuide, CameraWorkoutAnnouncement } from '../../../components/CameraWorkoutPanels';
 import useCameraInactivity from '../../../hooks/useCameraInactivity';
 import ExerciseReadinessButton, { describeExerciseStartError } from '../../../components/ExerciseReadinessCheck';
 import WorkoutExitGuard from '../../../components/WorkoutExitGuard';
@@ -331,7 +331,8 @@ export default function LungeCameraPage() {
     const canvas = canvasRef.current;
     const context = canvas?.getContext('2d');
     if (!canvas || !context || !results?.image) return;
-    canvas.width = results.image.width; canvas.height = results.image.height;
+    if (canvas.width !== results.image.width) canvas.width = results.image.width;
+    if (canvas.height !== results.image.height) canvas.height = results.image.height;
     context.clearRect(0, 0, canvas.width, canvas.height); context.drawImage(results.image, 0, 0, canvas.width, canvas.height);
     const readiness = validateLungePosition(results.poseLandmarks);
     setPosition(readiness.status);
@@ -465,7 +466,19 @@ export default function LungeCameraPage() {
       />
 
       <main className="camera-session__workspace" style={styles.workspace}>
-        <aside className="camera-session__progress" style={styles.panel}>
+        <aside aria-label="Set progress" className="camera-session__progress" style={styles.panel}>
+          <CameraProgressCards
+            setNumber={displayedSet}
+            totalSets={displayedTotalSets}
+            progress={requiresPerLeg ? (
+              <>
+                <span className="camera-session__leg-progress">Left {perLegReps.left} of {targetReps}</span>
+                <span className="camera-session__leg-progress">Right {perLegReps.right} of {targetReps}</span>
+              </>
+            ) : setCompletedReps}
+            target={requiresPerLeg ? null : `of ${targetText}`}
+            percent={Math.min(completedTargetReps / prescribedRepsTotal * 100, 100)}
+          />
           <Metric label="TOTAL VALID" value={totalCompletedReps} /><Metric label="FORM ACCURACY" value={started ? `${sessionAccuracy}%` : '—'} />
         </aside>
         <section className="camera-session__camera" aria-label="Camera preview" style={styles.camera}>
@@ -476,34 +489,24 @@ export default function LungeCameraPage() {
           {!started && <div className="camera-session__prestart" style={styles.prestart}>{loading ? <div><div style={styles.spinner} /><p>Loading Pose Detection...</p></div> : <div className="camera-session__start-card" style={styles.startCard}><span className="camera-session__start-icon"><i className="fa-solid fa-person-walking" /></span><p className="camera-session__start-eyebrow">PoseFit Live Coaching</p><h2>Ready for Lunges?</h2><div className="camera-session__plan"><span><strong>{targetReps}</strong> reps{requiresPerLeg ? ' each leg' : ''}</span><span><strong>{workoutContext ? `Set ${displayedSet}/${displayedTotalSets}` : targetSets}</strong> {workoutContext ? `round ${workoutContext.currentRound}` : 'sets'}</span><span><strong>{restSeconds}s</strong> rest</span></div><div className="camera-session__position-guide">{positionGuide}</div>{cameraError && <p style={{ color: '#ef4444', fontSize: 12 }}>{cameraError}</p>}<ExerciseReadinessButton videoRef={videoRef} exerciseName="Lunge" onReady={startCamera} /></div>}</div>}
         </section>
 
-        {started && (
-          <CameraWorkoutStrip
-            setNumber={displayedSet}
-            totalSets={displayedTotalSets}
-            progress={requiresPerLeg ? (
-              <>
-                <span className="camera-session__leg-progress">Left {perLegReps.left} of {targetReps}</span>
-                <span className="camera-session__leg-progress">Right {perLegReps.right} of {targetReps}</span>
-              </>
-            ) : `${setCompletedReps} of ${targetText}`}
-            percent={Math.min(completedTargetReps / prescribedRepsTotal * 100, 100)}
-          >
-            {!resting && !complete && (trackingInterrupted ? (
-              <CameraInactivityOverlay
-                isCameraInterrupted={isCameraInterrupted}
-                isCameraRecovering={isCameraRecovering}
-                isPersonMissing={position === 'no_person'}
-                isWarningVisible={inactivityWarningVisible}
-                remainingSeconds={inactivityRemainingSeconds}
-                onSave={hasProgress() ? endSession : undefined}
-                onBackToSetup={() => navigate(backPath)}
-              />
-            ) : (
-              <CameraCoachingCue feedback={feedback} detail={feedbackDetail} tone={isTracking ? classification : 'neutral'} />
-            ))}
-          </CameraWorkoutStrip>
-        )}
         <aside className="camera-session__insights" style={styles.panel}>
+          {started && (
+            <CameraFeedbackPanel paused={resting || complete}>
+              {trackingInterrupted ? (
+                <CameraInactivityOverlay
+                  isCameraInterrupted={isCameraInterrupted}
+                  isCameraRecovering={isCameraRecovering}
+                  isPersonMissing={position === 'no_person'}
+                  isWarningVisible={inactivityWarningVisible}
+                  remainingSeconds={inactivityRemainingSeconds}
+                  onSave={hasProgress() ? endSession : undefined}
+                  onBackToSetup={() => navigate(backPath)}
+                />
+              ) : (
+                <CameraCoachingCue feedback={feedback} detail={feedbackDetail} tone={isTracking ? classification : 'neutral'} />
+              )}
+            </CameraFeedbackPanel>
+          )}
           {started && !complete && <CameraSetupGuide>{positionGuide}</CameraSetupGuide>}
           <div className="camera-session__insight-card" style={styles.card}><p style={styles.label}>LUNGE DEPTH</p><Row label="Working leg" value={isTracking ? frontLeg : '—'} /><Row label="Front knee" value={isTracking ? `${kneeAngle}°` : '—'} /><Row label="Target" value="~90°" /></div>
           <div className="camera-session__insight-card camera-session__legend" style={styles.card}><p style={styles.label}>MOVEMENT</p><Row label="Phase" value={isTracking ? phase : '—'} /><Row label="Accepted depth" value={`${LUNGE_DEPTH.goodMin}°–${LUNGE_DEPTH.goodMax}°`} /></div>
@@ -524,6 +527,6 @@ const styles = {
   card: { background: '#fff', border: '1px solid #e6e8e6', borderRadius: 16, padding: 12, textAlign: 'center' },
   label: { margin: '0 0 4px', color: '#9299a5', fontSize: 10, fontWeight: 700, letterSpacing: 1 }, big: { margin: 0, color: '#f25717', fontSize: '1.7rem', fontWeight: 800 },
   camera: { position: 'relative', minWidth: 0, minHeight: 0, height: '100%', overflow: 'hidden', background: '#000', borderRadius: 16 }, media: { width: '100%', height: '100%', display: 'block' },
-  prestart: { position: 'absolute', inset: 0, zIndex: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }, startCard: { maxWidth: 370, padding: 32 }, spinner: { width: 46, height: 46, margin: '0 auto 15px', border: '4px solid #e6e8e6', borderTopColor: '#f25717', borderRadius: '50%', animation: 'spin .8s linear infinite' },
+  prestart: { position: 'absolute', inset: 0, zIndex: 20, display: 'flex', justifyContent: 'center', textAlign: 'center' }, startCard: { maxWidth: 370, padding: 32 }, spinner: { width: 46, height: 46, margin: '0 auto 15px', border: '4px solid #e6e8e6', borderTopColor: '#f25717', borderRadius: '50%', animation: 'spin .8s linear infinite' },
   row: { display: 'flex', justifyContent: 'space-between', gap: 10, marginBottom: 8, color: '#667085', fontSize: 11, textTransform: 'capitalize' },
 };

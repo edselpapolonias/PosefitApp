@@ -61,13 +61,16 @@ export function analyzeSquatBilateral(landmarks) {
     if (avgAngle <= SQUAT_DEPTH.goodMax) phase = 'bottom';
     else if (avgAngle <= 150) phase = 'descending';
 
-    const { feedback, feedbackDetail } = buildSquatFeedback({
-        overallClass,
-        avgAngle,
-        isBilateral,
-        leftAngle,
-        rightAngle,
-    });
+    const legLandmarks = {
+        leftHip: lm[SQUAT_LANDMARKS.leftHip],
+        leftKnee: lm[SQUAT_LANDMARKS.leftKnee],
+        leftAnkle: lm[SQUAT_LANDMARKS.leftAnkle],
+        rightHip: lm[SQUAT_LANDMARKS.rightHip],
+        rightKnee: lm[SQUAT_LANDMARKS.rightKnee],
+        rightAnkle: lm[SQUAT_LANDMARKS.rightAnkle],
+    };
+
+    const { feedback, feedbackDetail } = buildSquatFeedback({ overallClass, avgAngle });
 
     return {
         leftAngle,
@@ -81,13 +84,6 @@ export function analyzeSquatBilateral(landmarks) {
         feedbackDetail,
         isBilateral,
         activeSide,
-        landmarks: {
-            leftHip: lm[SQUAT_LANDMARKS.leftHip],
-            leftKnee: lm[SQUAT_LANDMARKS.leftKnee],
-            leftAnkle: lm[SQUAT_LANDMARKS.leftAnkle],
-            rightHip: lm[SQUAT_LANDMARKS.rightHip],
-            rightKnee: lm[SQUAT_LANDMARKS.rightKnee],
-            rightAnkle: lm[SQUAT_LANDMARKS.rightAnkle],
-        },
+        landmarks: legLandmarks,
     };
 }

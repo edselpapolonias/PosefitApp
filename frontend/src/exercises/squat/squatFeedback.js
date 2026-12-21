@@ -18,7 +18,7 @@ export function getVoiceCue(analysis) {
     return 'Go lower. Bend your knees more.';
 }
 
-export function buildSquatFeedback({ overallClass, avgAngle, isBilateral, leftAngle, rightAngle }) {
+export function buildSquatFeedback({ overallClass, avgAngle }) {
     let feedback = '';
     let feedbackDetail = '';
 
@@ -33,10 +33,6 @@ export function buildSquatFeedback({ overallClass, avgAngle, isBilateral, leftAn
             feedback = 'Go a Little Deeper';
             feedbackDetail = `Knee angle ${Math.round(avgAngle)}° - almost there! Bend your knees a bit more until thighs are parallel to the floor.`;
         }
-        if (isBilateral && Math.abs(leftAngle - rightAngle) > SQUAT_DEPTH.unevenLegDifference) {
-            const lagging = leftAngle > rightAngle ? 'left' : 'right';
-            feedbackDetail += ` Your ${lagging} leg is lagging - try to keep both knees bending equally.`;
-        }
     } else {
         if (avgAngle < SQUAT_DEPTH.adjustDeepMin) {
             feedback = 'Too Deep - Risk of Injury';
@@ -45,16 +41,12 @@ export function buildSquatFeedback({ overallClass, avgAngle, isBilateral, leftAn
             feedback = 'Not Deep Enough';
             feedbackDetail = `Knee angle ${Math.round(avgAngle)}° - squat deeper to activate your glutes, quads, and hamstrings. Target: 80°-100°.`;
         }
-        if (isBilateral && Math.abs(leftAngle - rightAngle) > SQUAT_DEPTH.unevenLegDifference) {
-            const lagging = leftAngle > rightAngle ? 'left' : 'right';
-            feedbackDetail += ` Your ${lagging} knee is not bending as much - check for equal weight distribution.`;
-        }
     }
 
     return { feedback, feedbackDetail };
 }
 
-export function determineIncorrectReason(deepestAngle, formIssues) {
+export function determineIncorrectReason(deepestAngle) {
     const reasons = [];
 
     if (deepestAngle > SQUAT_DEPTH.adjustShallowMax) {
@@ -65,10 +57,6 @@ export function determineIncorrectReason(deepestAngle, formIssues) {
         reasons.push('Too deep - risk of injury');
     } else if (deepestAngle < SQUAT_DEPTH.goodMin) {
         reasons.push('Slightly too deep');
-    }
-
-    if (formIssues.unevenLegs) {
-        reasons.push('Uneven leg movement');
     }
 
     if (reasons.length === 0) {

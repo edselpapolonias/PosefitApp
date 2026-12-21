@@ -7,9 +7,12 @@ from urllib import error as urlerror
 from urllib import request as urlrequest
 
 AI_FEEDBACK_UNAVAILABLE_MESSAGE = 'AI Coach Feedback is currently unavailable. Your workout statistics are still available for review.'
-DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash'
-DEFAULT_GEMINI_FALLBACK_MODEL = 'gemini-2.5-flash-lite'
-GEMINI_ENDPOINT_TEMPLATE = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}'
+DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite'
+DEFAULT_GEMINI_FALLBACK_MODEL = 'gemini-3.8-flash'
+GEMINI_COACHING_VERSION = 3
+GEMINI_COACHING_MAX_TOKENS = 512
+MAX_GENERATED_ISSUE_NOTES = 2
+GEMINI_ENDPOINT_TEMPLATE = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
 GEMINI_REQUEST_TIMEOUT_SECONDS = 15
 GEMINI_RETRY_DELAYS_SECONDS = (0.75,)
 GEMINI_RETRYABLE_ERROR_TYPES = {
@@ -164,26 +167,81 @@ def normalize_exercise_request(data):
     }
 
 
+def _build_coaching_payload(payload):
+    summary = payload['summary']
+    evidence = {
+        'metricType': summary['metricType'],
+        'setsCompleted': summary['setsCompleted'],
+        'targetSets': summary['sessionMeta']['totalSets'],
+        'accuracy': summary['accuracy'],
+        'formIssues': summary['formIssues'][:MAX_GENERATED_ISSUE_NOTES],
+    }
+    if summary['metricType'] == 'time':
+        evidence['validHoldSeconds'] = summary['totalHoldTime']
+    else:
+        evidence.update(countedReps=summary['correctReps'], attempts=summary['totalAttempts'])
+        sets = [(item['goodReps'], item['incorrectReps']) for item in summary['setResults']
+                if item['goodReps'] + item['incorrectReps'] > 0]
+        if len(sets) > 1 and len(set(sets)) == 1:
+            counted, uncounted = sets[0]
+            evidence['repeatedSetPattern'] = {
+                'sets': len(sets), 'countedPerSet': counted, 'uncountedPerSet': uncounted,
+            }
+        elif len(sets) > 1:
+            evidence['firstRecordedSet'] = dict(zip(('counted', 'uncounted'), sets[0]))
+            evidence['lastRecordedSet'] = dict(zip(('counted', 'uncounted'), sets[-1]))
+
+    issue_ids = {item['issueId'] for item in summary['formIssues']}
+    exercise = payload['exercise']
+    if {f'{exercise}:insufficient-depth', f'{exercise}:excessive-depth'} <= issue_ids:
+        evidence['depthVaried'] = True
+    if not evidence['formIssues'] and summary['mistakes']:
+        evidence['recordedFormIssues'] = summary['mistakes']
+    return {'exercise': exercise, 'summary': evidence}
+
+
 def _build_system_instruction():
     return (
-        'You are the feedback-writing layer for PoseFit. All supplied detector results and statistics '
-        'are final. Never decide or reinterpret which issues occurred, rep validity, or accuracy. '
-        'Write a concise overall feedbackParagraph using only supplied performance statistics. '
-        'Do not diagnose form issues in that paragraph. For EVERY entry in summary.formIssues, '
-        'return one issueFeedback item with the exact issueId and a concise, actionable advice sentence. '
-        'Address all supplied issues in descending occurrence count, including less frequent issues. '
-        'Only explain the issue identified by that entry; never introduce other alignment, posture, '
-        'joint, or technique problems. Never invent measurements, pain, injuries or medical conditions. '
-        'Do not add IDs, labels or counts. The detector owns these fields. '
-        'If formIssues is empty but legacy summary.mistakes is populated, briefly address ALL those '
-        'recorded mistakes in the paragraph. If both are empty, give positive reinforcement and '
-        'return an empty issueFeedback list. Keep each advice sentence under 30 words, and the '
-        'overall paragraph under 90 words. Use plain beginner-friendly language, without markdown '
-        'or medical advice.'
+        'Write a friendly workout takeaway in 2 or 3 sentences and 30 to 45 words. '
+        'Open with what was distinctive about this session. When repeatedSetPattern exists, '
+        'start with what repeated in each set. Otherwise choose one recorded pattern or milestone. '
+        'Use numerals for counts and avoid restating all stats. End with a short next-session cue '
+        'grounded in a form flag. When depthVaried is true, cue one repeatable bottom position. '
+        'Return up to two issueFeedback items using the supplied issueIds and at most 18 words of '
+        'advice each. Say what result to aim for and when to reset. Form flags can overlap. '
+        'Use only the supplied evidence. Do not infer joint angles, causes, or new technique issues. '
+        'Skip generic praise, medical advice, and markdown.'
     )
 
 
-def _build_request_body(payload):
+def _build_request_body(payload, model=DEFAULT_GEMINI_MODEL):
+    generation_config = {
+        'maxOutputTokens': GEMINI_COACHING_MAX_TOKENS,
+        'responseMimeType': 'application/json',
+        'responseJsonSchema': {
+            'type': 'object',
+            'properties': {
+                'feedbackParagraph': {'type': 'string'},
+                'issueFeedback': {
+                    'type': 'array',
+                    'maxItems': MAX_GENERATED_ISSUE_NOTES,
+                    'items': {
+                        'type': 'object',
+                        'properties': {'issueId': {'type': 'string'}, 'advice': {'type': 'string'}},
+                        'required': ['issueId', 'advice'],
+                    },
+                },
+            },
+            'required': ['feedbackParagraph', 'issueFeedback'],
+        },
+    }
+    if model == DEFAULT_GEMINI_MODEL:
+        generation_config['thinkingConfig'] = {'thinkingLevel': 'MINIMAL'}
+    elif model == DEFAULT_GEMINI_FALLBACK_MODEL:
+        generation_config['thinkingConfig'] = {'thinkingLevel': 'LOW'}
+    elif model.startswith('gemini-2.5-'):
+        generation_config['thinkingConfig'] = {'thinkingBudget': 0}
+
     return {
         'systemInstruction': {
             'parts': [
@@ -197,37 +255,12 @@ def _build_request_body(payload):
                 'role': 'user',
                 'parts': [
                     {
-                        'text': json.dumps(payload, ensure_ascii=False),
+                        'text': json.dumps(_build_coaching_payload(payload), ensure_ascii=False, separators=(',', ':')),
                     }
                 ],
             }
         ],
-        'generationConfig': {
-            'temperature': 0.2,
-            # Gemini 2.5 Flash counts thinking tokens toward this limit. Disable
-            # thinking for this simple rewrite task and leave enough room for a
-            # complete JSON response; concision is enforced after parsing.
-            'thinkingConfig': {
-                'thinkingBudget': 0,
-            },
-            'maxOutputTokens': 2048,
-            'responseMimeType': 'application/json',
-            'responseSchema': {
-                'type': 'OBJECT',
-                'properties': {
-                    'feedbackParagraph': {'type': 'STRING'},
-                    'issueFeedback': {
-                        'type': 'ARRAY',
-                        'items': {
-                            'type': 'OBJECT',
-                            'properties': {'issueId': {'type': 'STRING'}, 'advice': {'type': 'STRING'}},
-                            'required': ['issueId', 'advice'],
-                        },
-                    }
-                },
-                'required': ['feedbackParagraph', 'issueFeedback']
-            }
-        },
+        'generationConfig': generation_config,
     }
 
 
@@ -281,7 +314,7 @@ def _extract_feedback_text(response_data):
         parts = content.get('parts') or []
         text_chunks = []
         for part in parts:
-            if isinstance(part, dict) and part.get('text'):
+            if isinstance(part, dict) and part.get('text') and not part.get('thought'):
                 text_chunks.append(str(part['text']))
         text = ''.join(text_chunks).strip()
         if text:
@@ -342,23 +375,23 @@ def _normalize_feedback(feedback, _payload):
                 or feedback.get('recommendations')
             ),
         ]))
-    paragraph = _shorten_feedback_text(paragraph)
+    paragraph = _shorten_feedback_text(paragraph, max_sentences=3, max_chars=380, max_words=45)
     if not paragraph:
         raise GeminiServiceError('Gemini feedback was missing its feedback paragraph.', error_type='invalid_response')
 
     result = {'feedbackParagraph': paragraph}
-    allowed = {item['issueId'] for item in _payload['summary'].get('formIssues', [])}
+    allowed = {item['issueId'] for item in _payload['summary']['formIssues'][:MAX_GENERATED_ISSUE_NOTES]}
     advice_by_id = {}
     for item in feedback.get('issueFeedback', []) if isinstance(feedback.get('issueFeedback'), list) else []:
         if isinstance(item, dict) and item.get('issueId') in allowed:
-            advice = _shorten_feedback_text(item.get('advice'), max_sentences=1, max_words=30)
+            advice = _shorten_feedback_text(item.get('advice'), max_sentences=1, max_chars=140, max_words=18)
             if advice:
                 advice_by_id.setdefault(item['issueId'], advice)
     if allowed:
         result['issueFeedback'] = [
             {'issueId': item['issueId'], 'advice': advice_by_id[item['issueId']]}
             for item in _payload['summary']['formIssues'] if item['issueId'] in advice_by_id
-        ]
+        ][:MAX_GENERATED_ISSUE_NOTES]
     return result
 
 
@@ -410,13 +443,14 @@ def build_detector_fallback_feedback(data):
 
 
 def _request_gemini_feedback(payload, api_key, model):
-    request_body = _build_request_body(payload)
+    request_body = _build_request_body(payload, model)
     req = urlrequest.Request(
-        url=GEMINI_ENDPOINT_TEMPLATE.format(model=model, api_key=api_key),
+        url=GEMINI_ENDPOINT_TEMPLATE.format(model=model),
         data=json.dumps(request_body).encode('utf-8'),
         headers={'Content-Type': 'application/json'},
         method='POST',
     )
+    req.add_unredirected_header('x-goog-api-key', api_key)
 
     try:
         with urlrequest.urlopen(req, timeout=GEMINI_REQUEST_TIMEOUT_SECONDS) as response:
@@ -425,7 +459,7 @@ def _request_gemini_feedback(payload, api_key, model):
         error_body = exc.read().decode('utf-8', errors='replace') if exc.fp else ''
         error_type = _http_error_type(exc.code, error_body)
         raise GeminiServiceError(
-            f'Gemini request failed with HTTP {exc.code}: {error_body}',
+            f'Gemini model {model} returned HTTP {exc.code}.',
             error_type=error_type,
         ) from exc
     except (urlerror.URLError, TimeoutError) as exc:
@@ -438,6 +472,7 @@ def _request_gemini_feedback(payload, api_key, model):
         feedback = _normalize_feedback(json.loads(_strip_code_fences(feedback_text)), payload)
         feedback['source'] = 'gemini'
         feedback['model'] = model
+        feedback['coachingVersion'] = GEMINI_COACHING_VERSION
         return feedback
     except (json.JSONDecodeError, KeyError, IndexError, TypeError, ValueError) as exc:
         raise GeminiServiceError(f'Failed to parse Gemini response: {exc}', error_type='parse_error') from exc
@@ -446,7 +481,10 @@ def _request_gemini_feedback(payload, api_key, model):
 def _gemini_models():
     primary = os.getenv('GEMINI_MODEL', DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
     fallback = os.getenv('GEMINI_FALLBACK_MODEL', DEFAULT_GEMINI_FALLBACK_MODEL).strip()
-    return [model for model in dict.fromkeys([primary, fallback]) if model]
+    # Existing deployments may still have Google's retired model ID in their environment.
+    models = (DEFAULT_GEMINI_MODEL if model == 'gemini-2.5-flash' else model
+              for model in (primary, fallback) if model)
+    return list(dict.fromkeys(models))
 
 
 def generate_exercise_coach_feedback(data):
@@ -464,6 +502,8 @@ def generate_exercise_coach_feedback(data):
                 return _request_gemini_feedback(payload, api_key, model)
             except GeminiServiceError as exc:
                 last_error = exc
+                if exc.error_type == 'model_not_found':
+                    break
                 if exc.error_type not in GEMINI_RETRYABLE_ERROR_TYPES:
                     raise
                 if attempt + 1 < attempts:
