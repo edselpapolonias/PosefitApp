@@ -1,6 +1,7 @@
 import catalog from './formIssueCatalog.json';
 
 export const TRACKING_ACCURACY_NOTE = 'Camera tracking interrupted some attempts. Those attempts are included in the recorded accuracy.';
+export const REP_ACCURACY_NOTE = 'Accuracy is the share of evaluated attempts that counted. Uncounted attempts can lower accuracy even when you reach your rep goal.';
 
 const key = (value) => String(value || '').trim().toLowerCase().replace(/[.!]+$/, '');
 

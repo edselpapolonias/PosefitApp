@@ -602,7 +602,7 @@ export default function PlankCameraPage() {
       : '#f59e0b';
 
   return (
-    <div className="camera-session camera-session--plank">
+    <div className={`camera-session camera-session--plank${isStarted ? '' : ' camera-session--before-start'}`}>
       {isStarted && <WorkoutExitGuard hasProgress={hasProgress} onSave={workoutComplete ? () => finishSession('completed') : stopSession} />}
       <header className="camera-session__header">
         <button className="camera-session__back" type="button" onClick={() => navigate(backPath)}>

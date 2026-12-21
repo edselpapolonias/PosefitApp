@@ -5,6 +5,7 @@ import SessionSummaryPage from './SessionSummaryPage';
 import HistorySessionSummaryPage from '../history/HistorySessionSummaryPage';
 import { fetchSessionCoachFeedback } from '../../services/aiCoachService';
 import { getHistorySession } from '../../services/historyService';
+import { pendingPlanSummaries } from '../../services/pendingPlanSummaries';
 import { saveSessionAndGetComparison } from '../../services/sessionHistoryService';
 import { finishWorkoutDay, recordWorkoutSetResult } from '../../services/workoutDaySessionService';
 
@@ -47,6 +48,25 @@ test('expands Performance Overview after removing the exercise image area', () =
   const overview = screen.getByRole('heading', { name: 'Performance Overview' }).closest('section');
   expect(overview.parentElement).toHaveClass('session-summary__top');
   expect(container.querySelector('.session-summary__exercise-column')).not.toBeInTheDocument();
+});
+
+test.each([
+  ['when no flags were recorded', []],
+  ['when only an unidentified flag was recorded', [{ label: 'Unmapped observation', count: 1 }]],
+])('shows the result before generic feedback %s and offers a review of the previous settings', (_label, formIssues) => {
+  mockSession = {
+    ...mockSession, status: 'completed', correctReps: 8, incorrectReps: 2,
+    formIssues, config: { totalSets: 4, repsPerSet: 8, restSeconds: 90 },
+    setResults: [{ setNum: 1, goodReps: 8, badReps: 2 }],
+  };
+  render(<SessionSummaryPage />);
+  const overview = screen.getByRole('heading', { name: 'Performance Overview' });
+  const feedback = screen.getByRole('region', { name: 'Session Feedback' });
+  expect(overview.compareDocumentPosition(feedback) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(overview.closest('section')).getByRole('link', { name: 'Repeat Workout' })).toHaveAttribute('href', '/exercises/squat');
+  const breakdown = screen.getByRole('table', { name: 'Set breakdown' });
+  expect(within(breakdown).getByRole('columnheader', { name: 'Attempts not counted' })).toBeInTheDocument();
+  expect(breakdown).toHaveAccessibleDescription(/Uncounted attempts can lower accuracy/);
 });
 
 test('shows every issue once even when AI omits it or adds an unknown ID', () => {
@@ -132,6 +152,27 @@ test.each(['network error', 'detector fallback'])('keeps the recorded cue while 
   expect(liveStatus).toHaveTextContent('Additional coaching is unavailable. Your recorded cue is above.');
   expect(cue).toBeVisible();
   expect(screen.getByRole('heading', { name: 'Squat session ended', level: 1 })).toBeInTheDocument();
+});
+
+test('keeps an unconfirmed set summary recoverable after finishing the day', async () => {
+  localStorage.setItem('user', JSON.stringify({ id: 42 }));
+  mockSession = {
+    ...mockSession, status: 'completed', correctReps: 5,
+    workoutContext: {
+      source: 'workout-plan', workoutSessionId: 'day-1', planInstanceId: 41,
+      planName: 'Beginner Full Body', currentSet: 1, totalSets: 1, currentRound: 1,
+    },
+  };
+  mockWorkoutOutcome = { complete: true, syncPromise: Promise.resolve() };
+  saveSessionAndGetComparison.mockRejectedValue(new Error('Save unavailable'));
+  finishWorkoutDay.mockResolvedValue({ session: { detailsRoute: '/workout-plans/beginner-full-body' } });
+  render(<SessionSummaryPage />);
+
+  expect(await screen.findByText(/retry this set summary in Plan History/i)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Finish Workout' }));
+  await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/history/plan/41', { replace: true }));
+  expect(pendingPlanSummaries('42', 41)).toEqual([expect.objectContaining({ id: mockSession.id, correctReps: 5 })]);
+  expect(pendingPlanSummaries('other-account', 41)).toEqual([]);
 });
 
 test.each([
@@ -281,7 +322,7 @@ test.each([
   });
   render(<SessionSummaryPage />);
 
-  const overview = screen.getByRole('heading', { name: 'Performance Overview' }).parentElement;
+  const overview = screen.getByRole('heading', { name: 'Performance Overview' }).closest('section');
   expect(within(overview).getByText('10 / 10')).toBeInTheDocument();
   expect(within(overview).getByText('15 attempts')).toBeInTheDocument();
   const comparison = await screen.findByRole('table', { name: 'Squat session comparison' });

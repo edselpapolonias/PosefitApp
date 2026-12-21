@@ -78,6 +78,17 @@ test('makes each full date and login status available in the streak calendar', a
   expect(within(days[6]).getByText('Sunday, September 13, no login recorded')).toBeInTheDocument();
 });
 
+test('uses a neutral indicator for a missing streak when the rest of the dashboard loads', async () => {
+  getDashboard.mockResolvedValue({ ...data, currentStreak: null, bestStreak: null });
+  render(<DashboardPage />);
+
+  const unavailable = await screen.findByText('Streak unavailable');
+  const result = unavailable.closest('.dashboard-streak__result');
+  expect(result).toHaveClass('dashboard-streak__result--neutral');
+  expect(result.querySelector('.fa-circle-check')).not.toBeInTheDocument();
+  expect(screen.queryByText('Longest streak:', { exact: false })).not.toBeInTheDocument();
+});
+
 test('shows at most three real recent sessions with exact summary links and no calories', async () => {
   getDashboard.mockResolvedValue({
     ...data,
@@ -268,20 +279,21 @@ test('handles backend errors and retries without fabricated zero metrics', async
     .mockImplementationOnce(() => new Promise((resolve) => { finishRetry = resolve; }));
   render(<DashboardPage />);
   expect(await screen.findByRole('alert')).toHaveTextContent('couldn’t load');
-  const workoutTime = within(screen.getByRole('region', { name: 'Workout Time (Minutes)' }));
-  expect(workoutTime.getByText('Workout time unavailable.')).toBeInTheDocument();
+  expect(screen.getAllByRole('alert')).toHaveLength(1);
+  expect(screen.queryByRole('region', { name: 'Workout Time (Minutes)' })).not.toBeInTheDocument();
+  expect(screen.queryByText('Recent workouts unavailable')).not.toBeInTheDocument();
   expect(screen.queryByRole('list', { name: 'Daily logins this week' })).not.toBeInTheDocument();
-  expect(screen.getAllByText('Unavailable')).toHaveLength(4);
+  expect(screen.getByRole('link', { name: 'Browse exercises' })).toHaveAttribute('href', '/exercises');
   const retry = screen.getByRole('button', { name: 'Retry' });
   retry.focus();
   fireEvent.click(retry);
   expect(retry).toHaveFocus();
   expect(retry).toHaveAttribute('aria-disabled', 'true');
-  expect(workoutTime.getByText('Loading workout time…')).toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('Reloading the dashboard.');
   fireEvent.click(retry);
   finishRetry(data);
   expect(await screen.findByRole('heading', { name: /Welcome Back, Alex/ })).toHaveFocus();
-  expect(workoutTime.getByRole('img', { name: /Workout minutes this week/ })).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: /Workout minutes this week/ })).toBeInTheDocument();
   expect(screen.getByText('Dashboard updated.')).toHaveAttribute('role', 'status');
   expect(getDashboard).toHaveBeenCalledTimes(2);
 });

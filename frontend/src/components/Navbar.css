@@ -29,43 +29,16 @@
   justify-self: start;
   display: inline-flex;
   align-items: center;
-  gap: 9px;
   min-width: 0;
-  color: #171b26;
+  max-width: 100%;
   text-decoration: none;
 }
 
 .top-navbar__brand-logo {
-  width: 36px;
-  height: 36px;
+  width: 148px;
+  max-width: 100%;
+  height: auto;
   display: block;
-  flex: 0 0 36px;
-  object-fit: contain;
-}
-
-.top-navbar__brand-copy {
-  display: flex;
-  flex-direction: column;
-  line-height: 1;
-}
-
-.top-navbar__brand-name {
-  color: #171b26;
-  font-size: 20px;
-  font-weight: 800;
-  letter-spacing: -0.55px;
-}
-
-.top-navbar__brand-name span {
-  color: #ff5a0a;
-}
-
-.top-navbar__tagline {
-  margin-top: 4px;
-  color: #303642;
-  font-size: 7px;
-  font-weight: 500;
-  letter-spacing: -0.1px;
 }
 
 .top-navbar__links {
@@ -363,16 +336,9 @@ a.top-navbar__link {
 
 @media (max-width: 460px) {
   .top-navbar__brand-logo {
-    width: 32px;
-    height: 32px;
-    flex-basis: 32px;
+    width: 128px;
   }
 
-  .top-navbar__brand-name {
-    font-size: 18px;
-  }
-
-  .top-navbar__tagline,
   .top-navbar__user-name,
   .top-navbar__chevron {
     display: none;

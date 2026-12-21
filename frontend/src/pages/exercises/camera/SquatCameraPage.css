@@ -3,6 +3,11 @@
   box-sizing: border-box;
 }
 
+/* Keep the camera at its workout dimensions while the user follows the framing guide. */
+.camera-session--before-start :is(.camera-session__progress, .camera-session__insights, .camera-session__timer) {
+  visibility: hidden;
+}
+
 .camera-session {
   height: 100vh;
   overflow: hidden;
@@ -583,6 +588,10 @@
     display: grid !important;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     overflow: visible !important;
+  }
+
+  .camera-session--before-start :is(.camera-session__progress, .camera-session__insights) {
+    display: none !important;
   }
 
   .camera-session__end-button {

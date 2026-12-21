@@ -185,6 +185,7 @@ class HistoryTests(TestCase):
         self.assertEqual([item['instanceId'] for item in result['planHistory']], [plan.pk])
         self.assertEqual(result['planHistory'][0]['daySessions'][0]['currentExerciseIndex'], 1)
         self.assertNotIn(unused.pk, [item['instanceId'] for item in result['planHistory']])
+        self.assertEqual(plan_history_detail_data(self.user, plan.pk)['daySessions'][0]['savedSummaryIds'], [])
 
         day.status = WorkoutPlanDaySession.STATUS_COMPLETED
         day.completed_at = self.now
@@ -195,6 +196,8 @@ class HistoryTests(TestCase):
         published = build_history(self.user, today=date(2026, 9, 14))
         self.assertEqual(published['stats']['totalWorkouts'], 1)
         self.assertEqual(published['sessions']['items'][0]['id'], 'plan-squat-set-1')
+        saved_ids = plan_history_detail_data(self.user, plan.pk)['daySessions'][0]['savedSummaryIds']
+        self.assertEqual(saved_ids, ['plan-squat-set-1'])
 
     def test_plan_history_detail_is_instance_scoped_and_owned(self):
         first = UserWorkoutPlan.objects.create(

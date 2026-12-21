@@ -105,6 +105,24 @@ test('one range selector reloads the synchronized snapshot', async () => {
   expect(screen.getByRole('link', { name: 'View Best Form Accuracy session summary' })).toHaveAttribute('data-back-to', '/progress?range=7d');
 });
 
+test('exercise trends chart scored values and preserve a genuine zero score', async () => {
+  const snapshot = response();
+  snapshot.exercises[0].trend = [
+    { date: '2026-09-27', value: 82 },
+    { date: '2026-09-28', value: null },
+    { date: '2026-09-29', value: 90 },
+  ];
+  snapshot.exercises[1].trend = [{ date: '2026-09-29', value: 0 }];
+  snapshot.exercises[2].trend = [{ date: '2026-09-29', value: null }];
+  getProgress.mockResolvedValue(snapshot);
+  render(<ProgressPage />);
+
+  const table = within(await screen.findByRole('table', { name: 'Exercise progress' }));
+  expect(table.getByRole('img', { name: 'Squat form accuracy trend: 82, 90 percent' })).toBeInTheDocument();
+  expect(table.getByRole('img', { name: 'Push-up form accuracy trend: 0 percent' })).toBeInTheDocument();
+  expect(within(table.getByRole('row', { name: /Plank/ })).getByText('No accuracy data')).toBeInTheDocument();
+});
+
 test('daily activity exposes the visible calendar dates and statuses for the selected range', async () => {
   const allTime = response('all');
   allTime.consistency.days = Array.from({ length: 45 }, (_, index) => ({

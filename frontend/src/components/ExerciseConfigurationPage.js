@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Navbar from './Navbar';
 import WorkoutConfigRow from './WorkoutConfigRow';
@@ -69,7 +69,7 @@ function ExerciseDemoButton({ onClick }) {
   );
 }
 
-function OverviewTab({ exercise, onWatchDemo }) {
+function OverviewTab({ exercise }) {
   return (
     <div className="squat-tab-panel squat-tab-panel--overview" role="tabpanel" id={`${exercise.id}-overview-panel`} aria-labelledby={`${exercise.id}-overview-tab`}>
       <div className="squat-overview-content">
@@ -79,7 +79,6 @@ function OverviewTab({ exercise, onWatchDemo }) {
         <div className="squat-about">
           <h2 id={`${exercise.id}-overview-heading`}>About this Exercise</h2>
           <p>{exercise.about}</p>
-          {onWatchDemo && <ExerciseDemoButton onClick={onWatchDemo} />}
         </div>
       </div>
 
@@ -149,9 +148,66 @@ function MusclesTab({ exercise }) {
   );
 }
 
+function presetConfig(preset, metricKey) {
+  return { sets: preset.sets, [metricKey]: preset[metricKey], rest: preset.rest };
+}
+
+const withinRange = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+
+function repeatWorkoutSetup(previous, defaultPreset, metric) {
+  if (!previous) return null;
+
+  const config = presetConfig(defaultPreset, metric.key);
+  const previousTarget = metric.key === 'hold'
+    ? previous.holdSecondsPerSet ?? previous.holdTime ?? previous.targetHoldTime ?? previous.hold
+    : previous.repsPerSet ?? previous.targetReps ?? previous.reps;
+  const settings = [
+    ['sets', previous.totalSets ?? previous.targetSets ?? previous.sets, 1, 10],
+    [metric.key, previousTarget, metric.min, metric.max],
+    ['rest', previous.restSeconds ?? previous.restTime ?? previous.rest, 15, 180],
+  ];
+  let restored = 0;
+  for (const [key, value, min, max] of settings) {
+    if ((typeof value === 'number' || typeof value === 'string') && withinRange(Number(value), min, max)) {
+      config[key] = Number(value);
+      restored += 1;
+    }
+  }
+
+  return {
+    draft: { selectedPreset: 'custom', customConfig: config },
+    note: restored === settings.length
+      ? 'Review your previous workout settings before continuing.'
+      : restored
+        ? 'Available settings from your previous workout are filled in. Review all values before continuing.'
+        : 'Previous workout settings are unavailable. Review these defaults before continuing.',
+  };
+}
+
+function readSetupDraft(key, presets, metric) {
+  const initial = { selectedPreset: presets[0].id, customConfig: null };
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key));
+    if (!saved) return initial;
+    const custom = saved.customConfig;
+    const customConfig = custom
+      && withinRange(custom.sets, 1, 10)
+      && withinRange(custom[metric.key], metric.min, metric.max)
+      && withinRange(custom.rest, 15, 180)
+      ? presetConfig(custom, metric.key)
+      : null;
+    const selectedPreset = saved.selectedPreset === 'custom' && customConfig
+      ? 'custom'
+      : presets.find((preset) => preset.id === saved.selectedPreset && preset.id !== 'custom')?.id || initial.selectedPreset;
+    return { selectedPreset, customConfig };
+  } catch {
+    return initial;
+  }
+}
+
 export default function ExerciseConfigurationPage({ exercise }) {
   const navigate = useNavigate();
-  const { search: librarySearch } = useLocation();
+  const { search: librarySearch, state: locationState } = useLocation();
   const metric = exercise.metric || {
     key: 'reps',
     queryKey: 'reps',
@@ -164,26 +220,33 @@ export default function ExerciseConfigurationPage({ exercise }) {
   };
   const [activeTab, setActiveTab] = useState('overview');
   const [showDemo, setShowDemo] = useState(false);
-  const [selectedPreset, setSelectedPreset] = useState(exercise.presets[0].id);
-  const [customConfig, setCustomConfig] = useState(null);
+  const draftKey = `${exercise.storageKey}:setup`;
+  const repeatSetup = repeatWorkoutSetup(locationState?.repeatWorkout, exercise.presets[0], metric);
+  const [draft, setDraft] = useState(() => repeatSetup?.draft || readSetupDraft(draftKey, exercise.presets, metric));
+  const { selectedPreset, customConfig } = draft;
   const settingsHeading = useRef(null);
   const settingsHeadingId = `${exercise.id}-workout-settings`;
-  const [config, setConfig] = useState({
-    sets: exercise.presets[0].sets,
-    [metric.key]: exercise.presets[0][metric.key],
-    rest: exercise.presets[0].rest,
-  });
   const controlsLocked = selectedPreset !== 'custom';
-  const isSquat = exercise.id === 'squat';
+  const config = controlsLocked
+    ? presetConfig(exercise.presets.find(({ id }) => id === selectedPreset) || exercise.presets[0], metric.key)
+    : customConfig;
+  const demonstration = exerciseDemonstrations.get(exercise.id);
   const openDemo = () => setShowDemo(true);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify(draft));
+    } catch {
+      // The current screen still has the chosen settings when storage is unavailable.
+    }
+  }, [draft, draftKey]);
 
   useLayoutEffect(() => {
     if (!controlsLocked) settingsHeading.current?.focus({ preventScroll: true });
   }, [controlsLocked]);
 
   const selectCustom = () => {
-    setSelectedPreset('custom');
-    if (customConfig) setConfig(customConfig);
+    setDraft({ selectedPreset: 'custom', customConfig: customConfig || config });
   };
 
   const selectPreset = (preset) => {
@@ -191,14 +254,15 @@ export default function ExerciseConfigurationPage({ exercise }) {
       selectCustom();
       return;
     }
-    if (isSquat && !controlsLocked) setCustomConfig(config);
-    setSelectedPreset(preset.id);
-    setConfig({ sets: preset.sets, [metric.key]: preset[metric.key], rest: preset.rest });
+    setDraft((current) => ({ ...current, selectedPreset: preset.id }));
   };
 
   const updateConfig = (key) => (value) => {
     if (controlsLocked) return;
-    setConfig((current) => ({ ...current, [key]: value }));
+    setDraft((current) => ({
+      ...current,
+      customConfig: { ...current.customConfig, [key]: value },
+    }));
   };
 
   const startWorkout = () => {
@@ -237,13 +301,14 @@ export default function ExerciseConfigurationPage({ exercise }) {
               <p>{exercise.description}</p>
             </section>
 
-            <section className={`squat-redesign__workout${isSquat ? ' squat-redesign__workout--with-demo' : ''}`} aria-labelledby={`${exercise.id}-set-workout-title`}>
-              {isSquat ? (
+            <section className={`squat-redesign__workout${demonstration ? ' squat-redesign__workout--with-demo' : ''}`} aria-labelledby={`${exercise.id}-set-workout-title`}>
+              {demonstration ? (
                 <header className="squat-redesign__workout-header">
                   <h2 id={`${exercise.id}-set-workout-title`}>Set Your Workout</h2>
                   <ExerciseDemoButton onClick={openDemo} />
                 </header>
               ) : <h2 id={`${exercise.id}-set-workout-title`}>Set Your Workout</h2>}
+              {repeatSetup && <p className="squat-redesign__repeat-note">{repeatSetup.note}</p>}
               <div className="squat-presets" aria-label="Workout presets">
                 {exercise.presets.filter(({ id }) => id !== 'custom').map((preset) => (
                   <PresetCard key={preset.id} preset={preset} selected={selectedPreset === preset.id} onSelect={selectPreset} metric={metric} />
@@ -276,7 +341,7 @@ export default function ExerciseConfigurationPage({ exercise }) {
                   <ExerciseConsideration exerciseId={exercise.id} />
                   <button className="squat-start squat-redesign__start" id={`${exercise.id}-start-workout`} type="button" onClick={startWorkout}>
                     <i className="fa-solid fa-play" aria-hidden="true" />
-                    <span>Start Workout</span>
+                    <span>Continue to Camera</span>
                     <i className="fa-solid fa-arrow-right" aria-hidden="true" />
                   </button>
                 </div>
@@ -311,13 +376,13 @@ export default function ExerciseConfigurationPage({ exercise }) {
                   </button>
                 ))}
               </div>
-              {activeTab === 'overview' ? <OverviewTab exercise={exercise} onWatchDemo={isSquat ? undefined : openDemo} /> : <MusclesTab exercise={exercise} />}
+              {activeTab === 'overview' ? <OverviewTab exercise={exercise} /> : <MusclesTab exercise={exercise} />}
             </section>
 
           </aside>
         </div>
       </main>
-      {showDemo && <ExerciseDemoModal key={exercise.id} exerciseName={exercise.name} {...exerciseDemonstrations.get(exercise.id)} onClose={() => setShowDemo(false)} />}
+      {showDemo && demonstration && <ExerciseDemoModal key={exercise.id} exerciseName={exercise.name} {...demonstration} onClose={() => setShowDemo(false)} />}
     </div>
   );
 }

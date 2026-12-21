@@ -3,6 +3,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import Navbar from '../../components/Navbar';
 import useRequestRetry from '../../hooks/useRequestRetry';
 import { getPlanHistory } from '../../services/historyService';
+import { clearPendingPlanSummary, pendingPlanSummaries } from '../../services/pendingPlanSummaries';
+import { sessionCoachingOwner } from '../../services/sessionCoachingService';
+import { saveSessionAndGetComparison } from '../../services/sessionHistoryService';
 import {
   hydrateWorkoutDaySession,
   startOrResumeWorkoutDay,
@@ -119,19 +122,23 @@ function displayExercises(workout) {
 }
 
 function averageAccuracy(results) {
-  const values = (results || []).map((result) => Number(result.accuracy)).filter(Number.isFinite);
-  return values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null;
+  const scores = results
+    .map(({ accuracy }) => {
+      if (typeof accuracy !== 'number' && (typeof accuracy !== 'string' || !accuracy.trim())) return NaN;
+      return Number(accuracy);
+    })
+    .filter((accuracy) => Number.isFinite(accuracy) && accuracy >= 0 && accuracy <= 100);
+  return scores.length
+    ? { value: Math.round(scores.reduce((total, score) => total + score, 0) / scores.length), count: scores.length }
+    : null;
 }
 
-function ExerciseProgress({ exercise, dayCompleted, plan, scheduledDate }) {
+function ExerciseProgress({ exercise, dayCompleted, instanceId, scheduledDate, savedSummaryIds, recovery }) {
   const completed = Number(exercise.completedSets) || 0;
   const required = Number(exercise.setsRequired) || 0;
   const exerciseCompleted = required > 0 && completed >= required;
-  const accuracy = averageAccuracy(exercise.results);
-  const lastResult = exercise.results?.at(-1);
-  const summaryDate = dateValue(lastResult?.completedAt)
-    ? ` from ${formatDate(lastResult.completedAt)}`
-    : dateValue(scheduledDate) ? ` for the ${formatDate(scheduledDate)} workout` : '';
+  const results = exercise.results || [];
+  const accuracy = averageAccuracy(results);
   return (
     <div className={`plan-history-exercise${exerciseCompleted ? ' is-complete' : ''}`}>
       <span className="plan-history-exercise__icon"><img src={exerciseIcons[exercise.exerciseId]} alt="" /></span>
@@ -139,25 +146,61 @@ function ExerciseProgress({ exercise, dayCompleted, plan, scheduledDate }) {
         <strong>{exercise.name}</strong>
         <span>{completed} / {required} sets completed</span>
       </div>
-      {dayCompleted && accuracy !== null && <strong className="plan-history-exercise__accuracy">{accuracy}%</strong>}
       {exerciseCompleted && <span className="plan-history-exercise__complete"><i className="fa-solid fa-circle-check" aria-hidden="true" /> Completed</span>}
-      {dayCompleted && lastResult?.sessionResultId && (
-        <Link
-          className="plan-history-exercise__summary"
-          aria-label={`View Summary for ${exercise.name}${summaryDate}`}
-          to={`/history/session/${encodeURIComponent(lastResult.sessionResultId)}`}
-          state={{
-            history: { tab: 'plans' },
-            backTo: `/history/plan/${plan.instanceId}`,
-            backLabel: 'Back to Plan History',
-          }}
-        >View Summary</Link>
+      {dayCompleted && completed > 0 && (
+        <div className="plan-history-exercise__summaries">
+          <p className="plan-history-exercise__accuracy">
+            {accuracy
+              ? <><strong>{accuracy.value}%</strong> across {accuracy.count} scored {accuracy.count === 1 ? 'set' : 'sets'}</>
+              : 'Form accuracy not recorded'}
+          </p>
+          {results.length ? (
+            <ul aria-label={`${exercise.name} set summaries`}>
+              {results.map((result, index) => {
+                const { sessionResultId } = result;
+                const setNumber = result.setNumber || index + 1;
+                const date = dateValue(result.completedAt) || dateValue(scheduledDate);
+                const setLabel = `Set ${setNumber} for ${exercise.name}${date ? ` on ${formatDate(date)}` : ''}`;
+                const saving = recovery.state.resultId === sessionResultId && recovery.state.status === 'saving';
+                return (
+                  <li key={sessionResultId || setNumber}>
+                    {savedSummaryIds.includes(sessionResultId) ? (
+                      <Link
+                        ref={recovery.state.resultId === sessionResultId && recovery.state.status === 'saved' ? recovery.linkRef : undefined}
+                        className="plan-history-exercise__summary"
+                        aria-label={`View ${setLabel}`}
+                        to={`/history/session/${encodeURIComponent(sessionResultId)}`}
+                        state={{
+                          history: { tab: 'plans' },
+                          backTo: `/history/plan/${instanceId}`,
+                          backLabel: 'Back to Plan History',
+                          planSet: setNumber,
+                        }}
+                      >View Set {setNumber}</Link>
+                    ) : recovery.pending.has(sessionResultId) ? (
+                      <button
+                        className="plan-history-exercise__summary"
+                        type="button"
+                        aria-label={`${saving ? 'Saving' : 'Retry saving'} ${setLabel}`}
+                        aria-disabled={recovery.state.status === 'saving'}
+                        onClick={() => recovery.retry(sessionResultId)}
+                      >{saving ? `Saving Set ${setNumber}…` : `Retry saving Set ${setNumber}`}</button>
+                    ) : <span>Set {setNumber} summary unavailable</span>}
+                    {recovery.state.resultId === sessionResultId && recovery.state.status === 'error' && (
+                      <p role="alert">Couldn’t confirm the save. Try again.</p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : <span>Set summaries unavailable</span>}
+        </div>
       )}
     </div>
   );
 }
 
-function WorkoutDayCard({ workout, plan, onStart }) {
+function WorkoutDayCard({ workout, plan, onStart, recovery }) {
   const exercises = displayExercises(workout);
   const completedSets = exercises.reduce((sum, exercise) => sum + (Number(exercise.completedSets) || 0), 0);
   const requiredSets = exercises.reduce((sum, exercise) => sum + (Number(exercise.setsRequired) || 0), 0);
@@ -177,7 +220,15 @@ function WorkoutDayCard({ workout, plan, onStart }) {
       </header>
       <div className="plan-history-day__exercises">
         {exercises.map((exercise) => (
-          <ExerciseProgress key={exercise.exerciseId} exercise={exercise} dayCompleted={dayCompleted} plan={plan} scheduledDate={workout.date} />
+          <ExerciseProgress
+            key={exercise.exerciseId}
+            exercise={exercise}
+            dayCompleted={dayCompleted}
+            instanceId={plan.instanceId}
+            scheduledDate={workout.date}
+            savedSummaryIds={workout.session?.savedSummaryIds || []}
+            recovery={recovery}
+          />
         ))}
       </div>
       {(workout.status === 'in-progress' || dayCompleted) && (
@@ -199,6 +250,9 @@ export default function PlanHistoryPage() {
   const { planInstanceId } = useParams();
   const navigate = useNavigate();
   const [request, setRequest] = useState(null);
+  const [summarySave, setSummarySave] = useState(null);
+  const summarySaveRequest = useRef(null);
+  const savedSummaryLink = useRef(null);
   const mainRef = useRef(null);
   const headingRef = useRef(null);
   const { attempt, status, retry, finishRetry, resetRetry, buttonRef } = useRequestRetry(mainRef);
@@ -206,6 +260,14 @@ export default function PlanHistoryPage() {
   const loading = current?.attempt !== attempt;
   const retrying = loading && Boolean(current) && status === 'retrying';
   const plan = loading ? null : current?.plan;
+  const owner = sessionCoachingOwner();
+  const pending = new Map(pendingPlanSummaries(owner, planInstanceId).map((result) => [result.id, result]));
+  const saveState = summarySave?.planInstanceId === planInstanceId ? summarySave : {};
+
+  useEffect(() => () => {
+    summarySaveRequest.current?.abort();
+    summarySaveRequest.current = null;
+  }, [planInstanceId]);
 
   useEffect(() => {
     resetRetry();
@@ -239,7 +301,39 @@ export default function PlanHistoryPage() {
     }
   }, [plan, status]);
 
+  useLayoutEffect(() => {
+    if (summarySave?.planInstanceId === planInstanceId && summarySave.restoreFocus) {
+      savedSummaryLink.current?.focus();
+    }
+  }, [summarySave, planInstanceId]);
+
   const weeks = useMemo(() => plan ? buildWeeks(plan) : [], [plan]);
+
+  const retrySummarySave = async (resultId) => {
+    const result = pending.get(resultId);
+    if (!result || summarySaveRequest.current || sessionCoachingOwner() !== owner) return;
+    const controller = new AbortController();
+    summarySaveRequest.current = controller;
+    const trigger = document.activeElement;
+    setSummarySave({ planInstanceId, resultId, status: 'saving' });
+    try {
+      await saveSessionAndGetComparison(result);
+      if (controller.signal.aborted || sessionCoachingOwner() !== owner) return;
+      const refreshed = await getPlanHistory(planInstanceId, controller.signal);
+      if (controller.signal.aborted || sessionCoachingOwner() !== owner) return;
+      if (!refreshed?.daySessions?.some((day) => day.savedSummaryIds?.includes(resultId))) {
+        throw new Error('The set summary is still unavailable.');
+      }
+      clearPendingPlanSummary(owner, resultId);
+      const restoreFocus = document.activeElement === trigger;
+      setRequest({ planInstanceId, attempt, plan: refreshed });
+      setSummarySave({ planInstanceId, resultId, status: 'saved', restoreFocus });
+    } catch {
+      if (!controller.signal.aborted) setSummarySave({ planInstanceId, resultId, status: 'error' });
+    } finally {
+      if (summarySaveRequest.current === controller) summarySaveRequest.current = null;
+    }
+  };
 
   const beginWorkout = (workout) => {
     const returnRoute = `/history/plan/${plan.instanceId}`;
@@ -259,7 +353,7 @@ export default function PlanHistoryPage() {
     <div className="history-page plan-history-page">
       <Navbar activeItem="History" />
       <p className="sr-only" role="status">
-        {retrying ? 'Reloading plan history.' : plan && status === 'recovered' ? 'Plan history updated.' : ''}
+        {saveState.status === 'saved' ? 'Set summary saved.' : retrying ? 'Reloading plan history.' : plan && status === 'recovered' ? 'Plan history updated.' : ''}
       </p>
       <main ref={mainRef} tabIndex={-1} className={plan ? 'plan-history-main' : 'plan-history-state'}>
         {!plan ? (
@@ -305,7 +399,15 @@ export default function PlanHistoryPage() {
               {weeks.map((week) => (
                 <section className="plan-history-week" key={week.week}>
                   <header><span>WEEK {week.week}</span><i /></header>
-                  <div>{week.workouts.map((workout) => <WorkoutDayCard key={workout.id} workout={workout} plan={plan} onStart={beginWorkout} />)}</div>
+                  <div>{week.workouts.map((workout) => (
+                    <WorkoutDayCard
+                      key={workout.id}
+                      workout={workout}
+                      plan={plan}
+                      onStart={beginWorkout}
+                      recovery={{ pending, state: saveState, linkRef: savedSummaryLink, retry: retrySummarySave }}
+                    />
+                  ))}</div>
                 </section>
               ))}
             </div>

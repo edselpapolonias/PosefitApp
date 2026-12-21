@@ -33,7 +33,7 @@ describe('Leg Raise configuration', () => {
     expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('90 sec')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Increase Reps per Set' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start Workout' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Camera' }));
     const submitted = { sets: 4, reps: 15, rest: 90, preset: 'strength' };
     expect(JSON.parse(sessionStorage.getItem('posefitLegRaiseWorkoutConfig'))).toEqual(submitted);
     expect(mockNavigate).toHaveBeenCalledWith('/exercises/leg-raise/start?sets=4&reps=15&rest=90', {

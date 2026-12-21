@@ -237,7 +237,8 @@
   border-radius: 11px;
 }
 
-.session-summary-card > h2 {
+.session-summary-card > h2,
+.session-overview__heading h2 {
   margin: 0;
   color: #151b25;
   font-size: 13px;
@@ -248,6 +249,38 @@
   width: 100%;
   padding: 20px 22px;
   align-self: start;
+}
+
+.session-overview__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.session-overview__repeat {
+  min-height: 44px;
+  padding: 8px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--posefit-action);
+  border: 1px solid #d8bdad;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.session-overview__repeat:hover { background: #fff4ed; }
+.session-overview__repeat:focus-visible { outline: 2px solid var(--posefit-action); outline-offset: 3px; }
+
+.session-breakdown__note {
+  margin: 6px 0 12px;
+  color: var(--posefit-secondary-text);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .session-overview__metrics {
@@ -467,9 +500,17 @@
   animation: summary-spin 0.8s linear infinite;
 }
 
-.session-progress__error i {
-  color: #e17b35;
+.session-progress__error {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--posefit-secondary-text);
+  font-size: 13px;
+  line-height: 1.5;
 }
+
+.session-progress__error p { margin: 0; }
 
 .session-progress__first {
   min-height: 135px;
@@ -913,6 +954,7 @@
 }
 
 .session-summary-card > h2,
+.session-overview__heading h2,
 .session-breakdown > h2 {
   color: #202a39;
   font-size: 14px;
@@ -1073,6 +1115,10 @@
   margin-bottom: 16px;
   min-height: 188px;
   padding: 20px;
+}
+
+.session-progress--unavailable {
+  min-height: 0;
 }
 
 .session-progress > h2 {

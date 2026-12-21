@@ -4,7 +4,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import axios from 'axios';
 import { apiUrl } from '../../services/apiConfig';
 import backgroundImage from '../../images/auth-background.png';
-import poseFitLogo from '../../images/PoseFit Logo.png';
+import poseFitLogo from '../../images/posefit-horizontal.svg';
+import poseFitReversedLogo from '../../images/posefit-reversed.svg';
 import './AuthPage.css';
 
 const formVariants = {
@@ -354,17 +355,15 @@ export default function AuthPage() {
       <section className="auth-visual" aria-label="PoseFit guided home workout">
         <img src={backgroundImage} alt="A woman practicing a squat during a home workout" />
         <div className="auth-visual-shade" />
-        <div className="auth-visual-brand" aria-label="PoseFit">
-          <img src={poseFitLogo} alt="" />
-          <span>Pose<span>Fit</span></span>
+        <div className="auth-visual-brand">
+          <img src={poseFitReversedLogo} width="762" height="256" alt="PoseFit" />
         </div>
       </section>
 
       <section className="auth-panel">
         <div className="auth-panel-inner">
           <button className="auth-mobile-brand" type="button" onClick={() => switchTab('login')} aria-label="Go to PoseFit login">
-            <img src={poseFitLogo} alt="" />
-            <span>Pose<span>Fit</span></span>
+            <img src={poseFitLogo} width="762" height="256" alt="" />
           </button>
 
           <nav className="auth-tabs" aria-label="Account access">

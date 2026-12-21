@@ -8,7 +8,8 @@ const mockNavigation = jest.fn();
 jest.mock('react-router-dom', () => ({
   useLocation: () => mockLocation,
   useNavigate: () => mockNavigation,
-  Link: ({ to, children, ...props }) => <a {...props} href={to}>{children}</a>,
+  Link: ({ to, onClick, children, ...props }) => <a {...props} href={to}
+    onClick={(event) => { onClick?.(event); if (!event.defaultPrevented) mockNavigation(to); event.preventDefault(); }}>{children}</a>,
   NavLink: ({ to, end, onClick, className, children, ...props }) => <a {...props} href={to}
     className={typeof className === 'function' ? className({ isActive: mockLocation.pathname === to || (!end && mockLocation.pathname.startsWith(`${to}/`)) }) : className}
     onClick={(event) => { onClick?.(event); if (!event.defaultPrevented) mockNavigation(to); event.preventDefault(); }}>{children}</a>,
@@ -26,9 +27,11 @@ test('repeated current-page clicks do not navigate and close the account menu', 
 });
 
 test('renders working destinations including Progress', () => {
-  const { container } = render(<Navbar activeItem="Dashboard" />);
+  render(<Navbar activeItem="Dashboard" />);
 
-  expect(container.querySelector('.top-navbar__brand-logo')).toHaveAttribute('src', expect.stringContaining('PoseFit Logo.png'));
+  const brandLink = screen.getByRole('link', { name: 'PoseFit dashboard' });
+  expect(brandLink).toHaveAttribute('href', '/dashboard');
+  expect(brandLink.querySelector('img')).toHaveAttribute('src', 'posefit-horizontal.svg');
   expect(screen.queryByRole('button', { name: 'Notifications' })).not.toBeInTheDocument();
   const primaryNavigation = screen.getByRole('navigation', { name: 'Primary navigation' });
   const links = within(primaryNavigation).getAllByRole('link');
@@ -54,6 +57,16 @@ test('keeps the originating Progress section current on a saved History summary'
   expect(progress).toHaveAttribute('aria-current', 'location');
   expect(progress).toHaveAttribute('href', '/progress?range=7d');
   expect(within(nav).getByRole('link', { name: 'History' })).not.toHaveClass('top-navbar__link--active');
+});
+
+test('exposes the selected Exercises section on the standalone session summary', () => {
+  mockLocation.pathname = '/session-summary';
+  render(<Navbar activeItem="Exercises" />);
+
+  const current = within(screen.getByRole('navigation', { name: 'Primary navigation' }))
+    .getByRole('link', { current: 'location' });
+  expect(current).toHaveTextContent('Exercises');
+  expect(current).toHaveClass('top-navbar__link--active');
 });
 
 test('opens the User profile from the existing account dropdown', () => {

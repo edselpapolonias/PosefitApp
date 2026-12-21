@@ -41,34 +41,18 @@
   background: linear-gradient(180deg, rgba(5, 19, 38, 0.33) 0%, rgba(5, 19, 38, 0.03) 42%, rgba(5, 19, 38, 0.74) 100%);
 }
 
-.auth-visual-brand,
-.auth-mobile-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 11px;
-  font-size: 25px;
-  font-weight: 800;
-  letter-spacing: -0.8px;
-}
-
 .auth-visual-brand {
   position: absolute;
   top: 34px;
   left: 40px;
-  color: #ffffff;
+  width: 168px;
 }
 
 .auth-visual-brand img,
 .auth-mobile-brand img {
-  width: 45px;
-  height: 45px;
+  width: 100%;
+  height: auto;
   display: block;
-  object-fit: contain;
-}
-
-.auth-visual-brand > span > span,
-.auth-mobile-brand > span > span {
-  color: var(--auth-orange);
 }
 
 .auth-panel {
@@ -86,11 +70,10 @@
 
 .auth-mobile-brand {
   display: none;
-  margin: 0 0 32px;
+  width: min(148px, 100%);
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--auth-navy);
   cursor: pointer;
 }
 
@@ -385,7 +368,7 @@
 
   .auth-mobile-brand {
     display: inline-flex;
-    margin-bottom: 28px;
+    margin: 0 0 28px;
   }
 
   .auth-form-stage {
@@ -405,13 +388,8 @@
   }
 
   .auth-mobile-brand {
+    width: min(128px, 100%);
     margin-bottom: 30px;
-    font-size: 23px;
-  }
-
-  .auth-mobile-brand img {
-    width: 41px;
-    height: 41px;
   }
 
   .auth-tabs {

@@ -401,7 +401,7 @@ export default function LungeCameraPage() {
   const backPath = workoutContext?.detailsRoute || '/exercises/lunge';
   const handleBack = () => navigate(backPath);
   return (
-    <div className="camera-session camera-session--lunge">
+    <div className={`camera-session camera-session--lunge${started ? '' : ' camera-session--before-start'}`}>
       {started && <WorkoutExitGuard hasProgress={hasProgress} onSave={() => finish(complete ? 'completed' : 'ended')} />}
       <header className="camera-session__header"><button className="camera-session__back" type="button" onClick={handleBack}><i className="fa-solid fa-arrow-left" />Back</button><div className="camera-session__title"><span className="camera-session__exercise-icon"><i className="fa-solid fa-person-walking" /></span><span><h1>Lunge</h1><small>{workoutContext ? `${workoutContext.planName} · Week ${workoutContext.week} · Round ${workoutContext.currentRound} · ` : ''}Set {displayedSet} of {displayedTotalSets} · {targetReps} reps{requiresPerLeg ? ' each leg' : ''}</small></span></div><span className={`camera-session__status camera-session__status--${tone}`}><span />{status}</span><div className="camera-session__actions">{started && <button className={`camera-session__voice${muted ? ' camera-session__voice--muted' : ''}`} type="button" onClick={() => setMuted((old) => { mutedRef.current = !old; if (!old) window.speechSynthesis.cancel(); return !old; })}><i className={`fa-solid ${muted ? 'fa-volume-xmark' : 'fa-volume-high'}`} /><span>{muted ? 'Muted' : 'Voice on'}</span></button>}<div className="camera-session__timer"><i className="fa-regular fa-clock" />{formatTime(sessionTime)}</div></div></header>
       <main className="camera-session__workspace" style={styles.workspace}>

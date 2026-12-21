@@ -487,7 +487,7 @@ export default function PushUpCameraPage() {
   const displayedTotalSets = workoutContext?.totalSets || targetSets;
   const backPath = workoutContext?.detailsRoute || '/exercises/push-up';
   return (
-    <div className="camera-session camera-session--push-up">
+    <div className={`camera-session camera-session--push-up${isStarted ? '' : ' camera-session--before-start'}`}>
       {isStarted && <WorkoutExitGuard hasProgress={hasProgress} onSave={() => finishSession(workoutComplete ? 'completed' : 'ended')} />}
       <header className="camera-session__header">
         <button className="camera-session__back" type="button" onClick={() => navigate(backPath)}>

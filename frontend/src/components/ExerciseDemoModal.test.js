@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import SquatPage from '../pages/exercises/configuration/SquatPage';
 import PushUpPage from '../pages/exercises/configuration/PushUpPage';
@@ -22,7 +22,7 @@ beforeAll(() => {
   jest.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
   jest.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
 });
-beforeEach(() => { jest.clearAllMocks(); document.body.style.overflow = ''; });
+beforeEach(() => { jest.clearAllMocks(); sessionStorage.clear(); document.body.style.overflow = ''; });
 afterAll(() => jest.restoreAllMocks());
 
 test.each([
@@ -149,7 +149,7 @@ test('allows an in-place video retry and stops playback on unmount', () => {
   fireEvent.click(retry);
   expect(close).toHaveFocus();
   expect(video.load).toHaveBeenCalledTimes(1);
-  expect(screen.getByRole('status')).toHaveTextContent('Loading demonstration');
+  expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent('Loading demonstration');
   fireEvent.loadedData(video);
   expect(screen.getByRole('button', { name: 'Replay' })).toBeEnabled();
   expect(screen.queryByRole('button', { name: 'Retry video' })).not.toBeInTheDocument();

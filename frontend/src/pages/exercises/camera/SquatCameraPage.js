@@ -757,7 +757,7 @@ export default function SquatCameraPage() {
     const displayedTotalSets = workoutContext?.totalSets || totalSets;
     const backPath = workoutContext?.detailsRoute || '/exercises/squat';
     return (
-        <div className="camera-session camera-session--squat">
+        <div className={`camera-session camera-session--squat${isStarted ? '' : ' camera-session--before-start'}`}>
             {isStarted && <WorkoutExitGuard hasProgress={hasProgress} onSave={workoutComplete ? () => finishSession('completed') : stopSession} />}
             <header className="camera-session__header">
                 <button

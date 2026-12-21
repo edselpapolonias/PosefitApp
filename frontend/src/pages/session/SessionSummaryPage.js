@@ -3,9 +3,10 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Navbar from '../../components/Navbar';
 import SessionCoaching from '../../components/SessionCoaching';
 import useSessionCoaching from '../../hooks/useSessionCoaching';
-import { hasTrackingInterruptions, TRACKING_ACCURACY_NOTE } from '../../services/formIssues';
+import { formIssueCoaching, hasTrackingInterruptions, REP_ACCURACY_NOTE, TRACKING_ACCURACY_NOTE } from '../../services/formIssues';
 import { confirmCoachingSave, requestSessionCoaching, sessionCoachingOwner, syncSessionCoaching } from '../../services/sessionCoachingService';
 import { saveSessionAndGetComparison } from '../../services/sessionHistoryService';
+import { clearPendingPlanSummary, pendingPlanSummaries, stagePlanSummary } from '../../services/pendingPlanSummaries';
 import {
   createSessionResult,
   hasEvaluatedMovement,
@@ -121,6 +122,7 @@ function ProgressComparisonCard({ comparison, loading, exerciseId, exerciseName,
     : `${difference > 0 ? 'Up' : 'Down'} ${magnitude} percentage ${magnitude === 1 ? 'point' : 'points'}`;
   const current = comparison?.current;
   const previous = comparison?.previous;
+  const unavailable = !loading && (!comparison || (comparison.hasPrevious && (!current || !previous)));
   const isTimeBased = current?.metricType === 'time';
   const currentReps = current && !isTimeBased ? recordedRepTotals(current) : null;
   const previousReps = previous && !isTimeBased ? recordedRepTotals(previous) : null;
@@ -174,7 +176,7 @@ function ProgressComparisonCard({ comparison, loading, exerciseId, exerciseName,
     : [];
 
   return (
-    <section className="session-summary-card session-progress">
+    <section className={`session-summary-card session-progress${unavailable ? ' session-progress--unavailable' : ''}`}>
       <h2><i className="fa-solid fa-chart-line" aria-hidden="true" />Progress Comparison</h2>
 
       {loading ? (
@@ -182,8 +184,8 @@ function ProgressComparisonCard({ comparison, loading, exerciseId, exerciseName,
           <span aria-hidden="true" />
           <p>Comparing with your previous {exerciseName} session...</p>
         </div>
-      ) : !comparison || (comparison.hasPrevious && (!current || !previous)) ? (
-        <div className="session-progress__state session-progress__error">
+      ) : unavailable ? (
+        <div className="session-progress__error">
           <i className="fa-solid fa-circle-info" aria-hidden="true" />
           <p>Progress comparison is currently unavailable.</p>
         </div>
@@ -233,7 +235,7 @@ function ProgressComparisonCard({ comparison, loading, exerciseId, exerciseName,
   );
 }
 
-function SessionSaveNotice({ status, historySessionId, completed, isPlanSet, onRetry }) {
+function SessionSaveNotice({ status, historySessionId, completed, isPlanSet, pendingInPlan, onRetry }) {
   const messageRef = useRef(null);
   const inHistory = status === 'saved' && completed && !isPlanSet;
   const isSaving = status === 'saving';
@@ -245,7 +247,9 @@ function SessionSaveNotice({ status, historySessionId, completed, isPlanSet, onR
     title = 'Saving session…';
   } else if (failed) {
     title = 'Save couldn’t be confirmed';
-    detail = 'Your results are still available here. Retry to confirm the save.';
+    detail = pendingInPlan
+      ? 'Retry here or finish the workout and retry this set summary in Plan History.'
+      : 'Your results are still available here. Retry to confirm the save.';
   } else if (!completed) {
     title = 'Partial session saved';
     detail = 'History lists completed sessions.';
@@ -273,6 +277,7 @@ function SessionSaveNotice({ status, historySessionId, completed, isPlanSet, onR
 
 export default function SessionSummaryPage() {
   const trackingNoteId = useId();
+  const attemptsNoteId = useId();
   const workoutActionDetailId = useId();
   const location = useLocation();
   const navigate = useNavigate();
@@ -302,15 +307,17 @@ export default function SessionSummaryPage() {
     const owner = sessionCoachingOwner();
     const feedback = sessionResult.feedback || readSessionFeedback(sessionResult.id);
     const payload = feedback ? { ...sessionResult, feedback } : sessionResult;
+    const pendingInPlan = stagePlanSummary(owner, payload);
     const coachingRequest = requestSessionCoaching(sessionResult, owner);
     saveSessionAndGetComparison(payload)
       .then(({ sessionId, comparison }) => {
+        clearPendingPlanSummary(owner, payload.id);
         if (active) setHistorySave({ resultId: sessionResult.id, status: 'saved', sessionId, comparison });
         if (feedback) confirmCoachingSave(sessionResult.id, owner);
         else if (coachingRequest) coachingRequest.then((generated) => syncSessionCoaching(sessionResult, generated, owner));
       })
       .catch(() => {
-        if (active) setHistorySave({ resultId: sessionResult.id, status: 'error' });
+        if (active) setHistorySave({ resultId: sessionResult.id, status: 'error', pendingInPlan });
       });
 
     return () => {
@@ -386,7 +393,12 @@ export default function SessionSummaryPage() {
         // Let the initial save settle before Finish replays the locally recorded sets.
         await workoutOutcome.syncPromise.catch(() => {});
         const { session } = await finishWorkoutDay(workoutContext.workoutSessionId);
-        navigate(session.detailsRoute || workoutContext.detailsRoute || '/workout-plans', { replace: true });
+        const pending = pendingPlanSummaries(sessionCoachingOwner(), workoutContext.planInstanceId);
+        const hasPendingSet = pending.some((result) => result.workoutContext.workoutSessionId === workoutContext.workoutSessionId);
+        const destination = hasPendingSet
+          ? `/history/plan/${encodeURIComponent(workoutContext.planInstanceId)}`
+          : session.detailsRoute || workoutContext.detailsRoute || '/workout-plans';
+        navigate(destination, { replace: true });
       } catch {
         setWorkoutActionError('Couldn’t finish the workout. Select Finish Workout to try again.');
         setFinishingWorkout(false);
@@ -446,6 +458,33 @@ export default function SessionSummaryPage() {
         formAccuracyMetric,
       ];
 
+  const hasSpecificCue = sessionResult.formIssues.some((issue) => formIssueCoaching(exerciseId, issue).canonicalId);
+  const showResultsFirst = !workoutContext && !hasSpecificCue;
+  const repeatableExercise = ['squat', 'push-up', 'plank', 'lunge', 'leg-raise'].includes(exerciseId);
+  const performanceOverview = (
+    <section className="session-summary__top">
+      <section className="session-summary-card session-overview">
+        <header className="session-overview__heading">
+          <h2>Performance Overview</h2>
+          {!workoutContext && repeatableExercise && (
+            <Link className="session-overview__repeat" to={`/exercises/${exerciseId}`} state={{ repeatWorkout: sessionResult.config }}>
+              <i className="fa-solid fa-rotate-right" aria-hidden="true" />
+              Repeat Workout
+            </Link>
+          )}
+        </header>
+        <div className="session-overview__metrics">
+          {metrics.map((metric) => <SummaryMetric key={metric.label} {...metric} />)}
+        </div>
+        {trackingInterrupted && <p id={trackingNoteId} className="session-overview__tracking-note">{TRACKING_ACCURACY_NOTE}</p>}
+      </section>
+    </section>
+  );
+  const breakdownDescription = [
+    !isTimeBased && attemptsNoteId,
+    trackingInterrupted && trackingNoteId,
+  ].filter(Boolean).join(' ') || undefined;
+
   return (
     <div className="session-summary-page">
       <Navbar activeItem={workoutContext ? 'Workout Plans' : 'Exercises'} />
@@ -474,6 +513,7 @@ export default function SessionSummaryPage() {
           historySessionId={currentSave?.sessionId}
           completed={completed}
           isPlanSet={Boolean(workoutContext)}
+          pendingInPlan={currentSave?.pendingInPlan}
           onRetry={() => {
             setHistorySave(null);
             setSaveAttempt((attempt) => attempt + 1);
@@ -500,6 +540,8 @@ export default function SessionSummaryPage() {
           </section>
         )}
 
+        {showResultsFirst && performanceOverview}
+
         <SessionCoaching
           className="session-feedback"
           session={sessionResult}
@@ -507,27 +549,22 @@ export default function SessionSummaryPage() {
           syncStatus={currentSave?.status === 'saved' ? coaching.syncStatus : null}
         />
 
-        <section className="session-summary__top">
-          <section className="session-summary-card session-overview">
-            <h2>Performance Overview</h2>
-            <div className="session-overview__metrics">
-              {metrics.map((metric) => <SummaryMetric key={metric.label} {...metric} />)}
-            </div>
-            {trackingInterrupted && <p id={trackingNoteId} className="session-overview__tracking-note">{TRACKING_ACCURACY_NOTE}</p>}
-          </section>
-        </section>
+        {!showResultsFirst && performanceOverview}
 
         <div className="session-summary__middle">
           <section className="session-breakdown">
             <h2>Set Breakdown</h2>
+            {!isTimeBased && sessionResult.setResults.length > 0 && (
+              <p className="session-breakdown__note" id={attemptsNoteId}>{REP_ACCURACY_NOTE}</p>
+            )}
             {sessionResult.setResults.length > 0 ? (
               <div className="session-breakdown__scroll">
-                <table className="set-breakdown-table" aria-label="Set breakdown" aria-describedby={trackingInterrupted ? trackingNoteId : undefined}>
+                <table className="set-breakdown-table" aria-label="Set breakdown" aria-describedby={breakdownDescription}>
                   <thead>
                     <tr>
                       <th scope="col">Set</th>
                       <th scope="col" className="set-breakdown-table__value">{isTimeBased ? 'Hold Time (Goal)' : 'Counted Reps / Goal'}</th>
-                      {!isTimeBased && <th scope="col" className="set-breakdown-table__value">{trackingInterrupted ? 'Attempts not counted' : 'Invalid'}</th>}
+                      {!isTimeBased && <th scope="col" className="set-breakdown-table__value">Attempts not counted</th>}
                       <th scope="col" className="set-breakdown-table__value">Accuracy</th>
                       {!trackingInterrupted && <th scope="col">Result</th>}
                     </tr>

@@ -746,6 +746,13 @@
   margin: 0;
 }
 
+.squat-redesign__repeat-note {
+  margin: 0 0 16px;
+  color: var(--posefit-secondary-text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .squat-presets {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

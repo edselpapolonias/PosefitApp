@@ -790,3 +790,16 @@
 [2026-12-20T14:31:17.875262] Login attempt: username=admin
 [2026-12-20T14:31:19.453208] Authentication result for admin: SUCCESS
 [2026-12-20T14:31:19.661912] Login session started for admin
+[2026-12-21T10:20:50.811547] Login attempt: username=admin
+[2026-12-21T10:20:52.180186] Authentication result for admin: SUCCESS
+[2026-12-21T10:20:52.286449] Login session started for admin
+[2026-12-21T12:26:04.783667] Register attempt: username=newt, first_name=Edsel, last_name=Papolonias, age=22
+[2026-12-21T12:26:05.545393] Register success: Created user newt
+[2026-12-21T12:26:15.356144] Login attempt: username=newt
+[2026-12-21T12:26:16.146634] Authentication result for newt: SUCCESS
+[2026-12-21T12:26:16.165574] Login session started for newt
+[2026-12-21T12:27:51.034500] Login attempt: username=admin
+[2026-12-21T12:27:51.666668] Authentication result for admin: FAILED
+[2026-12-21T12:27:55.717235] Login attempt: username=admin
+[2026-12-21T12:27:56.356980] Authentication result for admin: SUCCESS
+[2026-12-21T12:27:56.391660] Login session started for admin

@@ -35,10 +35,14 @@ function PrivateRoute({ children }) {
 
 function AppLayout() {
   return (
-    <RouteAccessibility>
-      <ExerciseConnectionNotice />
-      <SessionRecovery><Outlet /></SessionRecovery>
-    </RouteAccessibility>
+    <SessionRecovery>
+      {(recovery) => (
+        <RouteAccessibility titleOverride={recovery ? 'Session expired' : undefined}>
+          <ExerciseConnectionNotice />
+          {recovery || <Outlet />}
+        </RouteAccessibility>
+      )}
+    </SessionRecovery>
   );
 }
 

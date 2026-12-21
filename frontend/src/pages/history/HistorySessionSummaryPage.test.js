@@ -81,9 +81,9 @@ test('renders the selected saved session with feedback and set breakdown', async
 
   const breakdown = screen.getByRole('table');
   expect(within(breakdown).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
-    'Set', 'Counted Reps / Goal', 'Reps flagged for form', 'Accuracy', 'Result',
+    'Set', 'Counted Reps / Goal', 'Attempts not counted', 'Accuracy', 'Result',
   ]);
-  expect(breakdown).toHaveAccessibleDescription(expect.stringContaining('flagged for form can lower accuracy'));
+  expect(breakdown).toHaveAccessibleDescription(expect.stringContaining('Uncounted attempts can lower accuracy'));
   const setRows = within(breakdown).getAllByRole('row').slice(1);
   expect(setRows.map((row) => within(row).getAllByRole('cell')[2].textContent)).toEqual(['0', '1', '1']);
   expect(within(breakdown).getByText('10 / 10')).toBeInTheDocument();
@@ -194,7 +194,7 @@ test('uses time-based metrics for a saved plank session', async () => {
   expect(await screen.findByText('Total Hold Time')).toBeInTheDocument();
   expect(screen.queryByText(/Counted Reps/)).not.toBeInTheDocument();
   expect(screen.getByRole('columnheader', { name: 'Time (Goal)' })).toBeInTheDocument();
-  expect(screen.queryByRole('columnheader', { name: 'Reps flagged for form' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('columnheader', { name: 'Attempts not counted' })).not.toBeInTheDocument();
   expect(screen.getByText('20 sec / 20 sec')).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'No form issues flagged' })).toBeInTheDocument();
 });
@@ -262,7 +262,6 @@ test('explains tracking interruptions in a saved score even when only attempt re
   expect(await screen.findByText('Recorded Accuracy')).toBeVisible();
   expect(screen.getByText(/Camera tracking interrupted some attempts/)).toBeVisible();
   expect(screen.getByRole('columnheader', { name: 'Attempts not counted' })).toBeInTheDocument();
-  expect(screen.queryByRole('columnheader', { name: 'Reps flagged for form' })).not.toBeInTheDocument();
   expect(screen.queryByText('Good')).not.toBeInTheDocument();
 });
 

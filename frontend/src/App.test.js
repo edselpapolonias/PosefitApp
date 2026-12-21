@@ -1,8 +1,11 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
+import axios from 'axios';
 import App from './App';
 import RouteAccessibility from './components/RouteAccessibility';
+import SessionRecovery from './components/SessionRecovery';
+import { apiUrl } from './services/apiConfig';
 
 let mockLocation;
 let mockTitle;
@@ -112,6 +115,44 @@ test('the skip link moves focus directly to the current main landmark', () => {
   expect(skipLink).toHaveAttribute('href', `#${main.id}`);
   fireEvent.click(skipLink);
   expect(main).toHaveFocus();
+});
+
+test('updates the tab title when the session expires without a route change', async () => {
+  const interceptor = jest.spyOn(axios.interceptors.response, 'use');
+  try {
+    localStorage.setItem('user', JSON.stringify({ username: 'pose-user' }));
+    mockLocation = { pathname: '/history', search: '?view=plans' };
+    mockTitle = 'Workout History';
+    const page = () => (
+      <SessionRecovery>
+        {(recovery) => (
+          <RouteAccessibility titleOverride={recovery ? 'Session expired' : undefined}>
+            {recovery || <main><h1>{mockTitle}</h1></main>}
+          </RouteAccessibility>
+        )}
+      </SessionRecovery>
+    );
+    const { rerender } = render(page());
+    expect(document.title).toBe('Workout History | PoseFit');
+
+    const [, onRejected] = interceptor.mock.lastCall;
+    const failure = {
+      config: { method: 'get', withCredentials: true, url: apiUrl('/api/users/history/') },
+      response: { status: 401 },
+    };
+    await act(async () => {
+      await expect(onRejected(failure)).rejects.toBe(failure);
+    });
+    expect(screen.getByRole('heading', { name: 'Your session has expired' })).toHaveFocus();
+    expect(document.title).toBe('Session expired | PoseFit');
+
+    mockLocation = { pathname: '/login', search: '' };
+    mockTitle = 'Log in';
+    rerender(page());
+    expect(document.title).toBe('Log in | PoseFit');
+  } finally {
+    interceptor.mockRestore();
+  }
 });
 
 test('keyboard navigation moves focus to the new heading as its content loads', async () => {

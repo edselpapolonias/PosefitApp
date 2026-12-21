@@ -71,5 +71,6 @@ export default function SessionRecovery({ children }) {
     };
   }, [isAuthPage]);
 
-  return expired && !isAuthPage ? <SessionExpired location={location} /> : children;
+  const recovery = expired && !isAuthPage ? <SessionExpired location={location} /> : null;
+  return children(recovery);
 }

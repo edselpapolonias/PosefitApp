@@ -98,10 +98,10 @@ function SummaryCard({ title, value, unit, icon, tone, note }) {
   </section>;
 }
 
-function WorkoutTime({ data, error }) {
+function WorkoutTime({ data }) {
   const minutes = data?.days.map((day) => day.seconds / 60) || [];
   const ceiling = Math.max(60, Math.ceil(Math.max(0, ...minutes) / 15) * 15);
-  return <section className="dashboard-panel dashboard-time" aria-labelledby="workout-time-title" aria-busy={!data && !error}>
+  return <section className="dashboard-panel dashboard-time" aria-labelledby="workout-time-title" aria-busy={!data}>
     <header><h2 id="workout-time-title">Workout Time (Minutes)</h2><span className="dashboard-period">This Week</span></header>
     {data ? <>
       <div className="dashboard-chart" role="img" aria-label={`Workout minutes this week: ${data.days.map((day, index) => `${DAY_NAMES[index]} ${formatNumber(day.seconds / 60)}`).join(', ')}`}>
@@ -115,11 +115,14 @@ function WorkoutTime({ data, error }) {
         </div>
       </div>
       <p className="dashboard-insight"><i className="fa-regular fa-clock" aria-hidden="true" /><span>{data.workoutsCompleted ? <>Daily average this week <strong>{formatNumber(data.totalSeconds / 60 / 7)} min</strong></> : 'No workout time recorded this week.'}</span></p>
-    </> : <div className="dashboard-loading-area">{error ? 'Workout time unavailable.' : 'Loading workout time…'}</div>}
+    </> : <div className="dashboard-loading-area">Loading workout time…</div>}
   </section>;
 }
 
-function LoginStreak({ data, error }) {
+function LoginStreak({ data }) {
+  const streak = data?.currentStreak;
+  const bestStreak = data?.bestStreak;
+  const hasStreak = streak != null;
   return <section className="dashboard-panel dashboard-streak" aria-labelledby="login-streak-title">
     <header><h2 id="login-streak-title">Login Streak</h2><span className="dashboard-period">This Week</span></header>
     {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- Keep list semantics when list markers are removed. */}
@@ -141,7 +144,13 @@ function LoginStreak({ data, error }) {
         );
       })}
     </ul>
-    <div className="dashboard-streak__result"><i className="fa-regular fa-circle-check" aria-hidden="true" /><div><strong>{data ? `${data.currentStreak} consecutive login ${data.currentStreak === 1 ? 'day' : 'days'}` : error ? 'Streak unavailable' : 'Loading streak…'}</strong>{data && <p>{`Longest streak: ${data.bestStreak} ${data.bestStreak === 1 ? 'day' : 'days'}`}</p>}</div></div>
+    <div className={`dashboard-streak__result${hasStreak ? '' : ' dashboard-streak__result--neutral'}`}>
+      <i className={hasStreak ? 'fa-regular fa-circle-check' : 'fa-solid fa-circle-info'} aria-hidden="true" />
+      <div>
+        <strong>{hasStreak ? `${streak} consecutive login ${streak === 1 ? 'day' : 'days'}` : data ? 'Streak unavailable' : 'Loading streak…'}</strong>
+        {bestStreak != null && <p>{`Longest streak: ${bestStreak} ${bestStreak === 1 ? 'day' : 'days'}`}</p>}
+      </div>
+    </div>
   </section>;
 }
 
@@ -219,20 +228,19 @@ function RecentWorkoutRow({ session }) {
   </article>;
 }
 
-function RecentWorkouts({ sessions, loading, error }) {
+function RecentWorkouts({ sessions, loading }) {
   const recent = (Array.isArray(sessions) ? sessions : [])
     .filter((session) => recentWorkoutIcons[session.exercise])
     .slice(0, 3);
   return <section className="dashboard-panel dashboard-recent" aria-labelledby="recent-workouts-title" aria-busy={loading}>
     <header><h2 id="recent-workouts-title">Recent Workouts</h2><Link to="/history">Workout history</Link></header>
     {loading ? <div className="dashboard-recent__skeleton" aria-label="Loading recent workouts">{[0, 1, 2].map((row) => <span key={row} />)}</div>
-      : error ? <div className="dashboard-recent__empty dashboard-recent__empty--error"><i className="fa-solid fa-triangle-exclamation" aria-hidden="true" /><strong>Recent workouts unavailable</strong><p>Please try again when your connection is available.</p></div>
-        : recent.length ? <div className="dashboard-recent__list">{recent.map((session) => <RecentWorkoutRow session={session} key={session.id} />)}</div>
-          : <div className="dashboard-recent__empty"><i className="fa-solid fa-dumbbell" aria-hidden="true" /><strong>No recent workouts yet</strong><p>Complete your first workout and it will appear here.</p></div>}
+      : recent.length ? <div className="dashboard-recent__list">{recent.map((session) => <RecentWorkoutRow session={session} key={session.id} />)}</div>
+        : <div className="dashboard-recent__empty"><i className="fa-solid fa-dumbbell" aria-hidden="true" /><strong>No recent workouts yet</strong><p>Complete your first workout and it will appear here.</p></div>}
   </section>;
 }
 
-function PlanPreview({ selection, error, firstWorkout }) {
+function PlanPreview({ selection, firstWorkout }) {
   const signature = selection?.items.map(({ plan, workout, status }) => `${plan.instanceId}-${workout.id}-${status}`).join('|') || selection?.mode;
   const [workoutSelection, setWorkoutSelection] = useState(null);
   const selectedIndex = workoutSelection && workoutSelection.signature === signature ? workoutSelection.index : 0;
@@ -243,7 +251,7 @@ function PlanPreview({ selection, error, firstWorkout }) {
   if (!selection) {
     card = <section className="dashboard-panel dashboard-next dashboard-plan-state">
       <header><h2>Workout Plan</h2></header>
-      <div className="dashboard-plan-empty"><span><i className={`fa-solid ${error ? 'fa-triangle-exclamation' : 'fa-spinner'}`} aria-hidden="true" /></span><h3>{error ? 'Workout plans unavailable' : 'Loading your workout plan...'}</h3><p>{error ? 'Please retry when your dashboard connection is available.' : 'Checking your active schedule.'}</p></div>
+      <div className="dashboard-plan-empty"><span><i className="fa-solid fa-spinner" aria-hidden="true" /></span><h3>Loading your workout plan…</h3><p>Checking your active schedule.</p></div>
     </section>;
   } else if (selection.mode === 'empty') {
     card = <section className="dashboard-panel dashboard-next dashboard-plan-state">
@@ -363,7 +371,7 @@ export default function DashboardPage() {
 
   const selection = data ? dashboardWorkoutSelection(data.activePlans, data.today) : null;
   const firstWorkout = selection?.mode === 'empty' && data.workoutsCompleted === 0 && !data.recentWorkouts?.length;
-  const pending = error ? 'Unavailable' : 'Loading…';
+  const pending = 'Loading…';
   return <div className="dashboard-page">
     <Navbar activeItem="Dashboard" />
     <main className="dashboard-main">
@@ -373,8 +381,8 @@ export default function DashboardPage() {
           <p className="dashboard-welcome__intro">This week’s activity and your workout schedule.</p>
         </div>
       </section>
-      <div className="dashboard-layout">
-        <PlanPreview selection={selection} error={error} firstWorkout={firstWorkout} />
+      <div className={`dashboard-layout${error ? ' dashboard-layout--unavailable' : ''}`}>
+        {!error && <PlanPreview selection={selection} firstWorkout={firstWorkout} />}
         <div className="dashboard-primary">
           <FitnessProfileOnboardingGate />
           {error && (
@@ -390,14 +398,18 @@ export default function DashboardPage() {
           <p className={recovered ? 'dashboard-recovered' : 'sr-only'} role="status">
             {retrying ? 'Reloading the dashboard.' : recovered ? 'Dashboard updated.' : ''}
           </p>
-          <div className="dashboard-stats" aria-busy={!data && !error}>
-            <SummaryCard title="Total Workout Time" icon="fa-clock" tone="orange" value={data ? formatNumber(data.totalSeconds / 60) : '—'} unit={data ? 'min' : ''} note={data ? 'This week · Mon–Sun' : pending} />
-            <SummaryCard title="Workouts Completed" icon="fa-circle-check" tone="green" value={data ? data.workoutsCompleted : '—'} unit={data ? 'sessions' : ''} note={data ? 'Completed this week' : pending} />
-            <SummaryCard title="Current Login Streak" icon="fa-calendar-days" tone="blue" value={data ? data.currentStreak : '—'} unit={data ? 'days' : ''} note={data ? 'Consecutive login days' : pending} />
-            <SummaryCard title="Average Accuracy" icon="fa-bullseye" tone="purple" value={data?.averageAccuracy != null ? formatNumber(data.averageAccuracy) : '—'} unit={data?.averageAccuracy != null ? '%' : ''} note={data ? (data.averageAccuracy == null ? 'No accuracy data this week' : 'This week · Excludes plank') : pending} />
-          </div>
-          <div className="dashboard-analytics"><WorkoutTime data={data} error={!retrying && error} /><LoginStreak data={data} error={error} /></div>
-          <RecentWorkouts sessions={data?.recentWorkouts} loading={!data && !error} error={error} />
+          {!error && (
+            <>
+              <div className="dashboard-stats" aria-busy={!data}>
+                <SummaryCard title="Total Workout Time" icon="fa-clock" tone="orange" value={data ? formatNumber(data.totalSeconds / 60) : '—'} unit={data ? 'min' : ''} note={data ? 'This week · Mon–Sun' : pending} />
+                <SummaryCard title="Workouts Completed" icon="fa-circle-check" tone="green" value={data ? data.workoutsCompleted : '—'} unit={data ? 'sessions' : ''} note={data ? 'Completed this week' : pending} />
+                <SummaryCard title="Current Login Streak" icon="fa-calendar-days" tone="blue" value={data?.currentStreak ?? '—'} unit={data?.currentStreak != null ? 'days' : ''} note={data ? 'Consecutive login days' : pending} />
+                <SummaryCard title="Average Accuracy" icon="fa-bullseye" tone="purple" value={data?.averageAccuracy != null ? formatNumber(data.averageAccuracy) : '—'} unit={data?.averageAccuracy != null ? '%' : ''} note={data ? (data.averageAccuracy == null ? 'No accuracy data this week' : 'This week · Excludes plank') : pending} />
+              </div>
+              <div className="dashboard-analytics"><WorkoutTime data={data} /><LoginStreak data={data} /></div>
+              <RecentWorkouts sessions={data?.recentWorkouts} loading={!data} />
+            </>
+          )}
         </div>
         {!firstWorkout && <section className="dashboard-help"><div><h2>Train on your own</h2><p>Set up a single exercise outside your plan.</p><Link to="/exercises">Browse exercises <i className="fa-solid fa-arrow-right" aria-hidden="true" /></Link></div></section>}
       </div>

@@ -73,7 +73,31 @@ def plan_history_detail_data(user, instance_id):
         .distinct()
         .first()
     )
-    return _plan_history_item(plan) if plan else None
+    if plan is None:
+        return None
+
+    data = _plan_history_item(plan)
+    ids_by_day = {
+        day['id']: [
+            result['sessionResultId']
+            for exercise in day['exercises']
+            for result in exercise.get('results', [])
+            if result.get('sessionResultId')
+        ]
+        for day in data['daySessions']
+    }
+    saved = dict(
+        _completed_sessions(user)
+        .filter(session_id__in={result_id for ids in ids_by_day.values() for result_id in ids})
+        .values_list('session_id', 'workout_plan_day_session__session_id')
+    )
+    for day in data['daySessions']:
+        day_id = day['id']
+        day['savedSummaryIds'] = [
+            result_id for result_id in ids_by_day[day_id]
+            if result_id in saved and saved[result_id] in (None, day_id)
+        ]
+    return data
 
 
 def _completed_plan_count(user):

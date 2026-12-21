@@ -69,15 +69,15 @@ function formatDuration(seconds, compact = false) {
   return compact ? '0m' : `${remainingSeconds}s`;
 }
 
-function formatDate(value) {
+function formatDate(value, includeDay = true) {
   const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value);
   return Number.isNaN(date.getTime()) ? 'Date unavailable' : new Intl.DateTimeFormat('en-US', {
-    month: 'short', day: 'numeric', year: 'numeric',
+    month: 'short', day: includeDay ? 'numeric' : undefined, year: 'numeric',
   }).format(date);
 }
 
 function chartPeriodLabel(point, interval) {
-  if (interval === 'month') return point.label;
+  if (interval === 'month') return point.label || formatDate(point.date, false);
   return `${interval === 'week' ? 'Week of ' : ''}${formatDate(point.date)}`;
 }
 
@@ -139,11 +139,9 @@ function ChartValues({ title, rangeLabel, interval, points, values, valueLabel, 
   );
 }
 
-function AccuracyChart({ chart, rangeLabel }) {
-  const points = useMemo(() => chart?.accuracy || [], [chart]);
-  const hasData = points.some((point) => Number.isFinite(point.value));
+function AccuracyPlot({ points, interval, label, compact = false }) {
   const data = useMemo(() => ({
-    labels: points.map((point) => point.label),
+    labels: points.map((point) => point.label || chartPeriodLabel(point, interval)),
     datasets: [{
       data: points.map((point) => point.value),
       borderColor: '#ff5a0a',
@@ -154,29 +152,38 @@ function AccuracyChart({ chart, rangeLabel }) {
       pointBackgroundColor: '#ff5a0a',
       pointBorderColor: '#fff',
       pointBorderWidth: 1.5,
+      clip: compact ? 5 : undefined,
       fill: true,
       tension: 0.28,
       spanGaps: true,
     }],
-  }), [points]);
+  }), [points, interval, compact]);
   const options = useMemo(() => ({
     responsive: true,
     maintainAspectRatio: false,
     interaction: { intersect: false, mode: 'index' },
+    layout: compact ? { padding: 5 } : undefined,
     plugins: {
       legend: { display: false },
       tooltip: { callbacks: { label: (context) => ` ${compactNumber(context.raw)}%` } },
     },
     scales: {
-      x: { grid: { display: false }, border: { display: false }, ticks: { color: axisColor, font: chartFont, maxTicksLimit: 7, maxRotation: 0 } },
-      y: { min: 0, max: 100, border: { display: false }, grid: { color: gridColor }, ticks: { color: axisColor, font: chartFont, stepSize: 25, callback: (value) => `${value}%` } },
+      x: { display: !compact, offset: compact && points.length === 1, grid: { display: false }, border: { display: false }, ticks: { color: axisColor, font: chartFont, maxTicksLimit: 7, maxRotation: 0 } },
+      y: { min: 0, max: 100, border: { display: false }, grid: { color: gridColor, drawTicks: !compact }, ticks: { display: !compact, color: axisColor, font: chartFont, stepSize: compact ? 50 : 25, callback: (value) => `${value}%` } },
     },
-  }), []);
-  if (!hasData) return <EmptyChart icon="fa-chart-line">No form accuracy data for this period.</EmptyChart>;
+  }), [compact, points.length]);
+  return <div className={compact ? 'progress-sparkline' : 'progress-chart'}><Line data={data} options={options} aria-label={label} /></div>;
+}
+
+function AccuracyChart({ chart, rangeLabel }) {
+  const points = chart?.accuracy || [];
+  if (!points.some((point) => Number.isFinite(point.value))) {
+    return <EmptyChart icon="fa-chart-line">No form accuracy data for this period.</EmptyChart>;
+  }
   return (
     <>
-      <div className="progress-chart"><Line data={data} options={options} aria-label={`Form accuracy over time for ${rangeLabel.toLowerCase()}`} /></div>
-      <ChartValues title="Form accuracy" rangeLabel={rangeLabel} interval={chart.interval} points={points} values={data.datasets[0].data} valueLabel="Average accuracy" formatValue={(value) => value == null ? 'No data' : `${compactNumber(value)}%`} />
+      <AccuracyPlot points={points} interval={chart.interval} label={`Form accuracy over time for ${rangeLabel.toLowerCase()}`} />
+      <ChartValues title="Form accuracy" rangeLabel={rangeLabel} interval={chart.interval} points={points} values={points.map((point) => point.value)} valueLabel="Average accuracy" formatValue={(value) => value == null ? 'No data' : `${compactNumber(value)}%`} />
     </>
   );
 }
@@ -295,27 +302,20 @@ function Highlights({ highlights, backTo }) {
   );
 }
 
-function Sparkline({ points, label }) {
-  if (!points?.length) return <span className="progress-sparkline-empty">No accuracy data</span>;
-  const values = points.map((point) => numeric(point.value));
-  const minimum = Math.min(...values);
-  const maximum = Math.max(...values);
-  const range = maximum - minimum || 1;
-  const coordinates = values.map((value, index) => {
-    const x = values.length === 1 ? 50 : (index / (values.length - 1)) * 100;
-    const y = 22 - ((value - minimum) / range) * 18;
-    return `${x},${y}`;
-  });
+function ExerciseAccuracyTrend({ points, interval, label }) {
+  const scoredPoints = useMemo(() => (points || []).filter((point) => Number.isFinite(point.value)), [points]);
+  if (!scoredPoints.length) return <span className="progress-sparkline-empty">No accuracy data</span>;
   return (
-    <svg className="progress-sparkline" viewBox="0 0 100 26" role="img" aria-label={`${label} form accuracy trend: ${values.join(', ')} percent`} preserveAspectRatio="none">
-      <line x1="0" x2="100" y1="24" y2="24" />
-      {values.length > 1 && <polyline points={coordinates.join(' ')} />}
-      {coordinates.map((point, index) => { const [cx, cy] = point.split(','); return <circle key={`${cx}-${index}`} cx={cx} cy={cy} r="1.7" />; })}
-    </svg>
+    <AccuracyPlot
+      compact
+      points={scoredPoints}
+      interval={interval}
+      label={`${label} form accuracy trend: ${scoredPoints.map((point) => point.value).join(', ')} percent`}
+    />
   );
 }
 
-function ExerciseProgress({ exercises }) {
+function ExerciseProgress({ exercises, interval }) {
   return (
     <Panel title="Exercise Progress" className="progress-exercises">
       <div className="progress-exercises__table" role="table" aria-label="Exercise progress">
@@ -325,7 +325,9 @@ function ExerciseProgress({ exercises }) {
             <div className="progress-exercises__name" role="cell"><span><img src={exerciseIcons[exercise.exercise]} alt="" /></span><div><strong>{exercise.name}</strong><small>{exercise.sessions} {exercise.sessions === 1 ? 'session' : 'sessions'}</small></div></div>
             <div className="progress-exercises__accuracy" role="cell"><strong>{exercise.averageAccuracy == null ? '—' : `${compactNumber(exercise.averageAccuracy)}%`}</strong><small>{exercise.averageAccuracy == null ? 'No accuracy data' : 'average'}</small></div>
             <div className="progress-exercises__total" role="cell"><strong>{exercise.exercise === 'plank' ? formatDuration(exercise.totalHoldTime, true) : `${compactNumber(exercise.totalReps)} reps`}</strong><small>{exercise.setsCompleted} {exercise.setsCompleted === 1 ? 'set' : 'sets'} completed</small></div>
-            <div role="cell"><Sparkline points={exercise.trend} label={exercise.name} /></div>
+            <div className="progress-exercises__trend" role="cell">
+              <ExerciseAccuracyTrend points={exercise.trend} interval={interval} label={exercise.name} />
+            </div>
           </div>
         ))}
       </div>
@@ -486,7 +488,7 @@ export default function ProgressPage() {
           <div className="progress-middle-grid"><Consistency consistency={data.consistency} rangeLabel={rangeLabel} /><Highlights highlights={data.highlights} backTo={backToProgress} /></div>
 
           <div className="progress-bottom-grid">
-            <ExerciseProgress exercises={data.exercises} />
+            <ExerciseProgress exercises={data.exercises} interval={data.charts?.interval} />
             <aside className="progress-sidebar"><AccuracyDistribution distribution={data.accuracyDistribution} rangeLabel={rangeLabel} /><StreakCard streak={data.consistency.longestStreak} /></aside>
           </div>
 

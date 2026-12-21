@@ -3,7 +3,7 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import Navbar from '../../components/Navbar';
 import SessionCoaching from '../../components/SessionCoaching';
 import useSessionCoaching from '../../hooks/useSessionCoaching';
-import { hasTrackingInterruptions, TRACKING_ACCURACY_NOTE } from '../../services/formIssues';
+import { hasTrackingInterruptions, REP_ACCURACY_NOTE, TRACKING_ACCURACY_NOTE } from '../../services/formIssues';
 import { getHistorySession } from '../../services/historyService';
 import { hasEvaluatedMovement, recordedHoldTime, recordedRepCount, recordedRepTotals, recordedSetAccuracy, recordedSetHoldTime } from '../../services/summaryService';
 import { formatCountedReps } from '../../utils/formatters';
@@ -133,7 +133,7 @@ function SetBreakdown({ presentation, evaluated, trackingInterrupted }) {
   let note = 'Saved results by set';
   if (trackingInterrupted) note = 'Attempts that did not count can include camera tracking interruptions.';
   else if (evaluated && showFlaggedReps) {
-    note = 'Form accuracy is the share of evaluated reps that met the form criteria. Reps flagged for form can lower accuracy even when you reach the rep target.';
+    note = REP_ACCURACY_NOTE;
   }
 
   const setValue = (set) => {
@@ -168,7 +168,7 @@ function SetBreakdown({ presentation, evaluated, trackingInterrupted }) {
               <tr>
                 <th scope="col">Set</th>
                 <th scope="col" className="set-breakdown-table__value">{presentation.isTimeBased ? 'Time (Goal)' : 'Counted Reps / Goal'}</th>
-                {showFlaggedReps && <th scope="col" className="set-breakdown-table__value">{trackingInterrupted ? 'Attempts not counted' : 'Reps flagged for form'}</th>}
+                {showFlaggedReps && <th scope="col" className="set-breakdown-table__value">Attempts not counted</th>}
                 <th scope="col" className="set-breakdown-table__value">Accuracy</th>
                 {!trackingInterrupted && <th scope="col">Result</th>}
               </tr>
@@ -274,6 +274,7 @@ export default function HistorySessionSummaryPage() {
   }
 
   const icon = exerciseIcons[session.exercise];
+  const planSet = location.state?.planSet;
   const completedAt = formatCompletedAt(session.completedAt);
   const evaluated = hasEvaluatedMovement(session);
   const trackingInterrupted = evaluated && hasTrackingInterruptions(session);
@@ -307,7 +308,10 @@ export default function HistorySessionSummaryPage() {
         <Link className="history-session-back" to={backTo} state={backState}><i className="fa-solid fa-arrow-left" aria-hidden="true" />{backLabel}</Link>
 
         <header className="history-session-header">
-          <div><h1 ref={summaryHeading} tabIndex={-1}>Session Summary</h1><p>Here’s a summary of your completed workout session.</p></div>
+          <div>
+            <h1 ref={summaryHeading} tabIndex={-1}>{planSet ? `${session.exerciseName} · Set ${planSet}` : 'Session Summary'}</h1>
+            <p>{planSet && session.planName ? session.planName : 'Here’s a summary of your completed workout session.'}</p>
+          </div>
           <section className="history-session-info" aria-label="Session information">
             <div><i className="fa-regular fa-calendar" aria-hidden="true" /><strong>{completedAt.date}{completedAt.time ? ` · ${completedAt.time}` : ''}</strong></div>
             <div><span><img src={icon} alt="" /></span><strong>{session.exerciseName}</strong></div>

@@ -32,7 +32,7 @@ describe('Push-up configuration', () => {
     expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('10')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Increase Reps per Set' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start Workout' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Camera' }));
     const submitted = { sets: 4, reps: 10, rest: 60, preset: 'intermediate' };
     expect(JSON.parse(sessionStorage.getItem('posefitPushUpWorkoutConfig'))).toEqual(submitted);
     expect(mockNavigate).toHaveBeenCalledWith('/exercises/push-up/start?sets=4&reps=10&rest=60', {
@@ -46,10 +46,14 @@ describe('Push-up configuration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Customize' }));
     fireEvent.click(screen.getByRole('button', { name: 'Increase Reps per Set' }));
     fireEvent.click(screen.getByRole('button', { name: 'Increase Rest Time' }));
+    const demonstration = screen.getByRole('button', { name: 'Watch Demonstration' });
     fireEvent.click(screen.getByRole('tab', { name: 'Muscles' }));
 
     expect(screen.getByRole('heading', { name: 'Muscles Worked' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Watch Demonstration' })).toBe(demonstration);
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
+    fireEvent.click(screen.getByRole('button', { name: /Intermediate/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Restore Custom' }));
     expect(screen.getByLabelText('Reps per Set: 9')).toBeInTheDocument();
     expect(screen.getByLabelText('Rest Time: 75 sec')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Increase Sets' })).toBeEnabled();

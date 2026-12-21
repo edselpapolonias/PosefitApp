@@ -91,6 +91,12 @@
   gap: 16px;
 }
 
+.dashboard-layout.dashboard-layout--unavailable {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'primary' 'help';
+  grid-template-rows: auto;
+}
+
 .dashboard-primary,
 .dashboard-sidebar {
   min-width: 0;
@@ -414,6 +420,10 @@
   font-size: 20px;
 }
 
+.dashboard-streak__result--neutral > i {
+  color: var(--posefit-secondary-text);
+}
+
 .dashboard-streak__result strong {
   color: #17223a;
   font-size: 13px;
@@ -615,10 +625,6 @@
 .dashboard-recent__empty p {
   margin: 6px 0 0;
   font-size: 11px;
-}
-
-.dashboard-recent__empty--error i {
-  color: #d7845b;
 }
 
 .dashboard-recent__skeleton span {
@@ -905,7 +911,7 @@
 
 .dashboard-error {
   min-height: 48px;
-  margin-bottom: 14px;
+  margin-bottom: 0;
   padding: 10px 14px;
   display: flex;
   align-items: center;

@@ -38,13 +38,13 @@ describe('Squat workout presets', () => {
     expect(screen.getByRole('button', { name: /Strength/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: /Beginner/ })).toHaveAttribute('aria-pressed', 'false');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start Workout' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Camera' }));
     expect(mockNavigate).toHaveBeenCalledWith('/exercises/squat/start?sets=4&reps=8&rest=90', {
       state: { workoutConfig: { sets: 4, reps: 8, rest: 90, preset: 'strength' } },
     });
   });
 
-  test('Custom unlocks editing and Start Workout submits the edited values', () => {
+  test('Custom unlocks editing and Continue to Camera submits the edited values', () => {
     render(<SquatPage />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Customize' }));
@@ -63,7 +63,7 @@ describe('Squat workout presets', () => {
     expect(screen.getByLabelText('Reps per Set: 11')).toBeInTheDocument();
     expect(screen.getByLabelText('Rest Time: 75 sec')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start Workout' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Camera' }));
 
     const submitted = { sets: 4, reps: 11, rest: 75, preset: 'custom' };
     expect(JSON.parse(sessionStorage.getItem('posefitSquatWorkoutConfig'))).toEqual(submitted);
@@ -90,10 +90,25 @@ describe('Squat workout presets', () => {
     expect(screen.getByLabelText('Sets: 4')).toBeInTheDocument();
     expect(screen.getByLabelText('Reps per Set: 11')).toBeInTheDocument();
     expect(screen.getByLabelText('Rest Time: 60 sec')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Start Workout' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Camera' }));
     expect(mockNavigate).toHaveBeenCalledWith('/exercises/squat/start?sets=4&reps=11&rest=60', {
       state: { workoutConfig: { sets: 4, reps: 11, rest: 60, preset: 'custom' } },
     });
+  });
+
+  test('returns from the camera with the selected preset and edited settings', () => {
+    const { unmount } = render(<SquatPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Strength/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Customize' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Increase Sets' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Camera' }));
+    unmount();
+
+    render(<SquatPage />);
+    expect(screen.getByRole('heading', { name: 'Custom settings' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Sets: 5')).toBeInTheDocument();
+    expect(screen.getByLabelText('Reps per Set: 8')).toBeInTheDocument();
+    expect(screen.getByLabelText('Rest Time: 90 sec')).toBeInTheDocument();
   });
 
   test('lets keyboard users tab from the selected Muscles tab into its panel', () => {
@@ -114,11 +129,11 @@ describe('Squat workout presets', () => {
     expect(screen.getByRole('complementary', { name: 'Muscles Worked' })).toContainElement(panel);
   });
 
-  test('keeps the demonstration in workout setup and ahead of Start Workout when changing tabs', () => {
+  test('keeps the demonstration in workout setup and ahead of Continue to Camera when changing tabs', () => {
     render(<SquatPage />);
     const workout = screen.getByRole('region', { name: 'Set Your Workout' });
     const demo = within(workout).getByRole('button', { name: 'Watch Demonstration' });
-    const start = within(workout).getByRole('button', { name: 'Start Workout' });
+    const start = within(workout).getByRole('button', { name: 'Continue to Camera' });
 
     expect(demo.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Muscles' }));
@@ -129,7 +144,7 @@ describe('Squat workout presets', () => {
     render(<SquatPage />);
 
     const workout = screen.getByRole('region', { name: 'Set Your Workout' });
-    const startButton = screen.getByRole('button', { name: 'Start Workout' });
+    const startButton = screen.getByRole('button', { name: 'Continue to Camera' });
     expect(workout).toContainElement(startButton);
     fireEvent.change(screen.getByRole('combobox', { name: 'Workout preset' }), { target: { value: 'strength' } });
     expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('8')).toBeInTheDocument();

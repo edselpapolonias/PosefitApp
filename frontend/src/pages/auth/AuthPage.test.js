@@ -28,7 +28,9 @@ describe('AuthPage', () => {
   test('shows the PoseFit brand and login form by default', () => {
     renderAuth();
 
-    expect(screen.getByLabelText('PoseFit')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'PoseFit', exact: true })).toHaveAttribute('src', 'posefit-reversed.svg');
+    const mobileBrand = screen.getByRole('button', { name: 'Go to PoseFit login' });
+    expect(mobileBrand.querySelector('img')).toHaveAttribute('src', 'posefit-horizontal.svg');
     expect(screen.getByRole('heading', { name: 'Log in to PoseFit' })).toBeInTheDocument();
     expect(screen.getByLabelText('Username')).toHaveAttribute('autocomplete', 'username');
     expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password');

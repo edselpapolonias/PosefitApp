@@ -4,9 +4,10 @@ import '@testing-library/jest-dom';
 import PlankPage from './PlankPage';
 
 const mockNavigate = jest.fn();
+let mockLocationState;
 
 jest.mock('react-router-dom', () => ({
-  useLocation: () => ({ search: '' }),
+  useLocation: () => ({ search: '', state: mockLocationState }),
   useNavigate: () => mockNavigate,
 }), { virtual: true });
 
@@ -17,6 +18,7 @@ jest.mock('../../../components/Navbar', () => function MockNavbar() {
 describe('Plank configuration', () => {
   beforeEach(() => {
     mockNavigate.mockClear();
+    mockLocationState = undefined;
     sessionStorage.clear();
   });
 
@@ -34,11 +36,26 @@ describe('Plank configuration', () => {
     expect(within(screen.getByRole('group', { name: 'Preset settings' })).getByText('90 sec')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Increase Hold Time' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start Workout' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Camera' }));
     const submitted = { sets: 4, hold: 60, rest: 90, preset: 'strength' };
     expect(JSON.parse(sessionStorage.getItem('posefitPlankWorkoutConfig'))).toEqual(submitted);
     expect(mockNavigate).toHaveBeenCalledWith('/exercises/plank/start?sets=4&hold=60&rest=90', {
       state: { workoutConfig: submitted },
+    });
+  });
+
+  test('reviews the last workout’s hold, sets, and rest before continuing to the camera', () => {
+    mockLocationState = { repeatWorkout: { totalSets: 2, holdSecondsPerSet: 40, restSeconds: 45 } };
+    render(<PlankPage />);
+
+    expect(screen.getByText('Review your previous workout settings before continuing.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Sets: 2')).toBeInTheDocument();
+    expect(screen.getByLabelText('Hold Time: 40 sec')).toBeInTheDocument();
+    expect(screen.getByLabelText('Rest Time: 45 sec')).toBeInTheDocument();
+    expect(mockNavigate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Camera' }));
+    expect(mockNavigate).toHaveBeenCalledWith('/exercises/plank/start?sets=2&hold=40&rest=45', {
+      state: { workoutConfig: { sets: 2, hold: 40, rest: 45, preset: 'custom' } },
     });
   });
 

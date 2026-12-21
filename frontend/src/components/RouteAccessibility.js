@@ -17,9 +17,10 @@ function focusTarget(target, block) {
   if (document.activeElement === target) target.scrollIntoView?.({ block });
 }
 
-export default function RouteAccessibility({ children }) {
+export default function RouteAccessibility({ children, titleOverride }) {
   const { pathname } = useLocation();
-  const title = useMatches().at(-1)?.handle?.title;
+  const routeTitle = useMatches().at(-1)?.handle?.title;
+  const title = titleOverride || routeTitle;
   const pageRef = useRef(null);
   const previousPath = useRef(pathname);
   const keyboardTrigger = useRef(null);

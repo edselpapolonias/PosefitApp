@@ -3,16 +3,19 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom';
 import PlanHistoryPage from './PlanHistoryPage';
 import { getPlanHistory } from '../../services/historyService';
+import { pendingPlanSummaries, stagePlanSummary } from '../../services/pendingPlanSummaries';
+import { saveSessionAndGetComparison } from '../../services/sessionHistoryService';
 
 const mockNavigate = jest.fn();
 
 jest.mock('react-router-dom', () => ({
   useParams: () => ({ planInstanceId: '41' }),
   useNavigate: () => mockNavigate,
-  Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a>,
+  Link: ({ to, children, state, ...props }) => <a href={to} {...props}>{children}</a>,
 }), { virtual: true });
 jest.mock('../../components/Navbar', () => ({ activeItem }) => <div data-testid="navbar">{activeItem}</div>);
 jest.mock('../../services/historyService', () => ({ getPlanHistory: jest.fn() }));
+jest.mock('../../services/sessionHistoryService', () => ({ saveSessionAndGetComparison: jest.fn() }));
 jest.mock('axios', () => ({ post: jest.fn(() => Promise.resolve({ data: {} })), get: jest.fn() }));
 
 const partialPlan = {
@@ -65,6 +68,7 @@ beforeEach(() => {
   mockNavigate.mockReset();
   getPlanHistory.mockReset();
   getPlanHistory.mockResolvedValue(partialPlan);
+  saveSessionAndGetComparison.mockReset();
 });
 
 test('renders persisted partial set progress and continues at the exact next circuit step', async () => {
@@ -130,4 +134,49 @@ test('gives users a way back when the plan does not exist', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('This workout plan could not be found.');
   expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Back to By Plan' })).toHaveAttribute('href', '/history');
+});
+
+test('averages scored sets and offers individual links only for confirmed summaries', async () => {
+  const day = {
+    ...partialPlan.daySessions[0],
+    status: 'completed',
+    savedSummaryIds: ['squat-1'],
+    exercises: [{
+      ...partialPlan.daySessions[0].exercises[0],
+      completedSets: 3,
+      results: [
+        { setNumber: 1, sessionResultId: 'squat-1', accuracy: 80 },
+        { setNumber: 2, sessionResultId: 'squat-2', accuracy: null },
+        { setNumber: 3, sessionResultId: 'squat-3', accuracy: 100 },
+      ],
+    }],
+  };
+  const plan = { ...partialPlan, daySessions: [day] };
+  const result = {
+    id: 'squat-3', status: 'completed',
+    workoutContext: { planInstanceId: 41, workoutSessionId: day.id },
+  };
+  localStorage.setItem('user', JSON.stringify({ id: 1 }));
+  stagePlanSummary('1', result);
+  getPlanHistory.mockResolvedValueOnce(plan).mockResolvedValueOnce({
+    ...plan, daySessions: [{ ...day, savedSummaryIds: ['squat-1', 'squat-3'] }],
+  });
+  saveSessionAndGetComparison
+    .mockRejectedValueOnce(new Error('Save unavailable'))
+    .mockResolvedValueOnce({ sessionId: 'squat-3' });
+  render(<PlanHistoryPage />);
+
+  expect(await screen.findByText(/across 2 scored sets/)).toHaveTextContent('90% across 2 scored sets');
+  expect(screen.getByRole('link', { name: /View Set 1 for Squat/ })).toHaveAttribute('href', '/history/session/squat-1');
+  expect(screen.getByText('Set 2 summary unavailable')).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: /View Set 3/ })).not.toBeInTheDocument();
+  const retry = screen.getByRole('button', { name: /Retry saving Set 3 for Squat/ });
+  fireEvent.click(retry);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t confirm the save.');
+  expect(pendingPlanSummaries('1', 41)).toEqual([result]);
+  fireEvent.click(retry);
+
+  expect(await screen.findByRole('link', { name: /View Set 3 for Squat/ })).toHaveAttribute('href', '/history/session/squat-3');
+  expect(saveSessionAndGetComparison).toHaveBeenLastCalledWith(result);
+  expect(pendingPlanSummaries('1', 41)).toEqual([]);
 });
